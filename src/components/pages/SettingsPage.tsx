@@ -1,7 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
   Download,
   Eye,
   EyeOff,
@@ -16,6 +17,7 @@ import { deriveThemeFromHex, extractColorsFromImageDataUrl } from '../../utils/c
 import { downloadCsv } from '../../utils/exportCsv';
 import { OFFICIAL_RADAA_LOGO } from '../ui/BrandMark';
 import { ConfirmDialog } from '../ui/Modal';
+import { PWAInstallButton } from '../ui/PWAComponents';
 import {
   FieldLabel,
   inputClass,
@@ -47,7 +49,7 @@ const PRESET_ACCENTS = [
 ];
 
 export function SettingsPage() {
-  const { state, updateBrand, importBackupJson, resetToStarterData, showToast } = useGrowth();
+  const { state, storageStatus, updateBrand, importBackupJson, resetToStarterData, showToast } = useGrowth();
 
   const [founderName, setFounderName] = useState(state.brand.founderName);
   const [brandName, setBrandName] = useState(state.brand.brandName);
@@ -58,6 +60,13 @@ export function SettingsPage() {
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setFounderName(state.brand.founderName);
+    setBrandName(state.brand.brandName);
+    setTagline(state.brand.tagline);
+    setCustomColor(state.brand.accentColor);
+  }, [state.brand.founderName, state.brand.brandName, state.brand.tagline, state.brand.accentColor]);
 
   const dashboardOrder = useMemo(() => {
     const saved = Array.isArray(state.brand.dashboardOrder) && state.brand.dashboardOrder.length > 0
@@ -185,8 +194,10 @@ export function SettingsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Settings & Data"
-        subtitle="Manage the official Radaa brand identity, customize Command Centre sections, and export or back up your records."
+        subtitle="Manage the official Radaa brand identity, install RADAA HQ as a mobile app, and back up your records."
       />
+
+      <PWAInstallButton variant="card" />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Official Brand Logo & Accent */}
@@ -504,8 +515,17 @@ export function SettingsPage() {
               All data is stored safely on this device. Export a JSON backup regularly to move or restore records.
             </p>
           </div>
-          <div className="text-xs font-mono-num text-[#626975]">
-            v{state.schemaVersion} · Updated {new Date(state.lastUpdated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+          <div className="text-xs font-mono-num text-[#626975] flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[#059669] font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {storageStatus.error
+                ? storageStatus.error
+                : `Saved locally (${Math.max(1, Math.round(storageStatus.bytes / 1024))} KB${storageStatus.persisted ? ' · Persistent' : ''})`}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              v{state.schemaVersion} · Updated {new Date(state.lastUpdated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+            </span>
           </div>
         </div>
 

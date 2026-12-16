@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BarChart3,
   Bell,
   Briefcase,
@@ -20,10 +21,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useBackHandler } from '../../hooks/useBackHandler';
 import { useGrowth, type QuickCreateTarget } from '../../store/useGrowthStore';
 import type { NavSection } from '../../types/growth';
 import { formatRelativeTimestamp } from '../../utils/dates';
 import { BrandMark } from '../ui/BrandMark';
+import { OfflineIndicator, PWAInstallButton } from '../ui/PWAComponents';
 
 interface NavItem {
   id: NavSection;
@@ -69,12 +72,16 @@ const QUICK_CREATE_OPTIONS: Array<{
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { activeSection, navigate, openQuickCreate, toast, dismissToast, state } = useGrowth();
+  const { activeSection, navigate, goBack, openQuickCreate, toast, dismissToast, state } = useGrowth();
   const [moreOpen, setMoreOpen] = useState(false);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const createMenuRef = useRef<HTMLDivElement | null>(null);
   const mobileCreateSheetRef = useRef<HTMLDivElement | null>(null);
+
+  useBackHandler(createMenuOpen, () => setCreateMenuOpen(false));
+  useBackHandler(moreOpen, () => setMoreOpen(false));
+  useBackHandler(activityOpen, () => setActivityOpen(false));
 
   useEffect(() => {
     if (!createMenuOpen) return;
@@ -192,7 +199,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-3.5 border-t border-[#E6E8EE] shrink-0">
+        <div className="p-3.5 border-t border-[#E6E8EE] space-y-2.5 shrink-0">
+          <PWAInstallButton variant="sidebar" />
           <button
             type="button"
             onClick={() => navigate('settings')}
@@ -211,7 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-[254px]">
         {/* Mobile Top Bar (matches App Features header) */}
-        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[#F1F4FA]/95 backdrop-blur-md flex items-center justify-between gap-3">
+        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-[#F1F4FA]/95 backdrop-blur-md flex items-center justify-between gap-2.5">
           {activeSection === 'dashboard' ? (
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="h-9 w-9 rounded-xl overflow-hidden bg-[#FF5B00] shrink-0 ring-1 ring-black/10">
@@ -232,14 +240,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           ) : (
-            <BrandMark compact />
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={goBack}
+                aria-label="Go back"
+                className="w-9 h-9 rounded-full bg-white border border-[#E6E8EE] flex items-center justify-center text-[#111318] active:bg-[#ECEEF3] shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <div className="text-[14px] font-bold text-[#111318] leading-tight truncate">
+                  {currentNav.label}
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[#6A707C] leading-tight truncate">
+                  RADAA HQ
+                </div>
+              </div>
+            </div>
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <PWAInstallButton variant="compact" />
             <button
               type="button"
               onClick={() => navigate('campaigns')}
-              className="h-8 px-3 rounded-full bg-[#E6ECF8] text-[#111318] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="h-8 px-2.5 rounded-full bg-[#E6ECF8] text-[#111318] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <span className="w-4 h-4 rounded-full bg-[var(--brand-accent)] text-white flex items-center justify-center">
                 <Megaphone className="w-2.5 h-2.5" />
@@ -271,6 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton variant="compact" />
             <button
               type="button"
               onClick={() => setActivityOpen(true)}
@@ -558,6 +585,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 }

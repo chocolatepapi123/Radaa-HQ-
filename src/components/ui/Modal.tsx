@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useBackHandler } from '../../hooks/useBackHandler';
 
 interface ModalProps {
   open: boolean;
@@ -20,6 +21,8 @@ export function Modal({
   children,
   footer,
 }: ModalProps) {
+  useBackHandler(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

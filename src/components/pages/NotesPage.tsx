@@ -263,7 +263,7 @@ export function NotesPage() {
                         const next = [...routine.topThreePriorities];
                         while (next.length < 3) next.push('');
                         next[idx] = e.target.value;
-                        updateFounderRoutine({ todayDate: todayIso, topThreePriorities: next });
+                        updateFounderRoutine({ todayDate: todayIso, topThreePriorities: next }, true);
                       }}
                       placeholder={`Priority ${idx + 1} for today...`}
                       className={inputClass}
@@ -277,7 +277,7 @@ export function NotesPage() {
                   <textarea
                     id="fr-blk"
                     value={routine.quickBlockers}
-                    onChange={(e) => updateFounderRoutine({ quickBlockers: e.target.value })}
+                    onChange={(e) => updateFounderRoutine({ quickBlockers: e.target.value }, true)}
                     placeholder="What is blocking progress today?"
                     className={textareaClass}
                   />
@@ -287,7 +287,7 @@ export function NotesPage() {
                   <textarea
                     id="fr-notes"
                     value={routine.dailyNotes}
-                    onChange={(e) => updateFounderRoutine({ dailyNotes: e.target.value })}
+                    onChange={(e) => updateFounderRoutine({ dailyNotes: e.target.value }, true)}
                     placeholder="Wins, conversations, quick observations..."
                     className={textareaClass}
                   />

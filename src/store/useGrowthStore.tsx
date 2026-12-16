@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createStarterState } from '../data/seedData';
+import { subscribeRoutePopState } from '../hooks/useBackHandler';
 import type {
   ActivityEntry,
   AppState,
@@ -32,7 +33,15 @@ import type {
 } from '../types/growth';
 import { applyAccentCssVars } from '../utils/colorExtract';
 import { getTodayISO, makeId } from '../utils/dates';
-import { loadPersistedState, parseImportedJson, savePersistedState } from './storage';
+import {
+  getStoredPayloadBytes,
+  loadPersistedState,
+  parseImportedJson,
+  requestPersistentStorage,
+  savePersistedState,
+  STORAGE_KEY,
+  validateAndMigrateState,
+} from './storage';
 
 const VALID_SECTIONS: NavSection[] = [
   'dashboard',
@@ -78,6 +87,9 @@ interface GrowthContextValue {
   state: AppState;
   activeSection: NavSection;
   navigate: (section: NavSection) => void;
+  goBack: () => void;
+  canGoBack: boolean;
+  storageStatus: { persisted: boolean; bytes: number; error: string | null };
   toast: ToastMessage | null;
   showToast: (text: string, kind?: ToastMessage['kind']) => void;
   dismissToast: () => void;
@@ -160,7 +172,7 @@ interface GrowthContextValue {
   addReview: (item: Omit<PeriodicReview, 'id' | 'createdAt'>) => void;
   deleteReview: (id: string) => void;
   updateChannelPlan: (id: string, patch: Partial<ChannelPlan>) => void;
-  updateFounderRoutine: (patch: Partial<FounderRoutine>) => void;
+  updateFounderRoutine: (patch: Partial<FounderRoutine>, silent?: boolean) => void;
   // Brand & Settings
   updateBrand: (patch: Partial<BrandConfig>) => void;
   importBackupJson: (text: string) => { ok: boolean; error?: string };
@@ -194,6 +206,15 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     return null;
   });
   const [quickCreate, setQuickCreate] = useState<QuickCreateTarget>(null);
+  const [historyDepth, setHistoryDepth] = useState<number>(0);
+  const historyDepthRef = useRef<number>(0);
+  const latestStateRef = useRef<AppState>(state);
+  latestStateRef.current = state;
+  const [storageStatus, setStorageStatus] = useState<{ persisted: boolean; bytes: number; error: string | null }>({
+    persisted: false,
+    bytes: getStoredPayloadBytes(),
+    error: null,
+  });
 
   const showToast = useCallback((text: string, kind: ToastMessage['kind'] = 'success') => {
     setToast({ id: makeId('tst'), text, kind });
@@ -212,9 +233,57 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const result = savePersistedState(state);
     if (!result.ok && result.error) {
+      setStorageStatus((prev) => ({ ...prev, error: result.error ?? 'Save failed' }));
       showToast(`Storage warning: ${result.error}`, 'error');
+    } else {
+      setStorageStatus((prev) => ({
+        ...prev,
+        bytes: result.bytes ?? prev.bytes,
+        error: null,
+      }));
     }
   }, [state, showToast]);
+
+  useEffect(() => {
+    let mounted = true;
+    requestPersistentStorage().then((persisted) => {
+      if (mounted) {
+        setStorageStatus((prev) => ({ ...prev, persisted }));
+      }
+    });
+
+    const flushSave = () => {
+      savePersistedState(latestStateRef.current);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushSave();
+    };
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const parsed: unknown = JSON.parse(e.newValue);
+        const migrated = validateAndMigrateState(parsed);
+        if (migrated && migrated.lastUpdated !== latestStateRef.current.lastUpdated) {
+          setState(migrated);
+        }
+      } catch {
+        // Ignore malformed external storage events
+      }
+    };
+
+    window.addEventListener('beforeunload', flushSave);
+    window.addEventListener('pagehide', flushSave);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('storage', onStorageSync);
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('beforeunload', flushSave);
+      window.removeEventListener('pagehide', flushSave);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('storage', onStorageSync);
+    };
+  }, []);
 
   useEffect(() => {
     applyAccentCssVars(
@@ -226,19 +295,85 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
   }, [state.brand.accentColor, state.brand.accentHover, state.brand.accentSoft, state.brand.accentBorder]);
 
   useEffect(() => {
-    const onHashChange = () => setActiveSection(readHashSection());
+    if (typeof window === 'undefined') return;
+    const initial = readHashSection();
+    try {
+      const currentState =
+        window.history.state && typeof window.history.state === 'object'
+          ? window.history.state
+          : {};
+      const existingDepth =
+        typeof (currentState as { __radaaDepth?: unknown }).__radaaDepth === 'number'
+          ? (currentState as { __radaaDepth: number }).__radaaDepth
+          : 0;
+      historyDepthRef.current = existingDepth;
+      setHistoryDepth(existingDepth);
+      window.history.replaceState(
+        { ...currentState, __radaaSection: initial, __radaaDepth: existingDepth },
+        '',
+        `#/${initial}`
+      );
+    } catch {
+      if (!window.location.hash) {
+        window.location.hash = `#/${initial}`;
+      }
+    }
+
+    const unsubscribePop = subscribeRoutePopState((popState) => {
+      const next = readHashSection();
+      setActiveSection(next);
+      const nextDepth =
+        popState && typeof popState === 'object' && typeof (popState as { __radaaDepth?: unknown }).__radaaDepth === 'number'
+          ? Math.max(0, (popState as { __radaaDepth: number }).__radaaDepth)
+          : Math.max(0, historyDepthRef.current - 1);
+      historyDepthRef.current = nextDepth;
+      setHistoryDepth(nextDepth);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    });
+
+    const onHashChange = () => {
+      setActiveSection(readHashSection());
+    };
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    return () => {
+      unsubscribePop();
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   const navigate = useCallback((section: NavSection) => {
-    setActiveSection(section);
-    if (typeof window !== 'undefined') {
-      const targetHash = `#/${section}`;
-      if (window.location.hash !== targetHash) window.location.hash = targetHash;
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
+    setActiveSection((prev) => {
+      if (typeof window !== 'undefined') {
+        const targetHash = `#/${section}`;
+        if (prev !== section || window.location.hash !== targetHash) {
+          const nextDepth = historyDepthRef.current + 1;
+          historyDepthRef.current = nextDepth;
+          setHistoryDepth(nextDepth);
+          try {
+            window.history.pushState(
+              { __radaaSection: section, __radaaDepth: nextDepth },
+              '',
+              targetHash
+            );
+          } catch {
+            window.location.hash = targetHash;
+          }
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+      return section;
+    });
   }, []);
+
+  const goBack = useCallback(() => {
+    if (typeof window !== 'undefined' && historyDepthRef.current > 0) {
+      window.history.back();
+      return;
+    }
+    navigate('dashboard');
+  }, [navigate]);
+
+  const canGoBack = historyDepth > 0 || activeSection !== 'dashboard';
 
   const openQuickCreate = useCallback(
     (target: QuickCreateTarget) => {
@@ -1233,7 +1368,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     showToast('Channel plan updated.');
   }, [showToast]);
 
-  const updateFounderRoutine = useCallback((patch: Partial<FounderRoutine>) => {
+  const updateFounderRoutine = useCallback((patch: Partial<FounderRoutine>, silent = false) => {
     const now = new Date().toISOString();
     setState((prev) => {
       const current: FounderRoutine = prev.founderRoutine ?? {
@@ -1251,7 +1386,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         founderRoutine: { ...current, ...patch, updatedAt: now },
       };
     });
-    showToast('Founder cadence updated.');
+    if (!silent) {
+      showToast('Founder cadence updated.');
+    }
   }, [showToast]);
 
   const updateBrand = useCallback((patch: Partial<BrandConfig>) => {
@@ -1295,6 +1432,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       state,
       activeSection,
       navigate,
+      goBack,
+      canGoBack,
+      storageStatus,
       toast,
       showToast,
       dismissToast,
@@ -1375,6 +1515,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       state,
       activeSection,
       navigate,
+      goBack,
+      canGoBack,
+      storageStatus,
       toast,
       showToast,
       dismissToast,

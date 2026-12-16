@@ -80,14 +80,14 @@ export function ProductPage() {
   const [fNotes, setFNotes] = useState('');
 
   // Bug modal
-  const [bugModalOpen, setBugModalOpen] = useState(false);
+  const [bugModal, setBugModal] = useState<{ open: boolean; editing: ProductBug | null }>({ open: false, editing: null });
   const [bTitle, setBTitle] = useState('');
   const [bArea, setBArea] = useState<ProductArea>('Discovery');
   const [bSev, setBSev] = useState<BugSeverity>('Medium');
   const [bNotes, setBNotes] = useState('');
 
   // Feedback modal
-  const [fbModalOpen, setFbModalOpen] = useState(false);
+  const [fbModal, setFbModal] = useState<{ open: boolean; editing: UserFeedback | null }>({ open: false, editing: null });
   const [fbSource, setFbSource] = useState('Early user');
   const [fbArea, setFbArea] = useState<ProductArea>('Social');
   const [fbPrio, setFbPrio] = useState<PriorityLevel>('Medium');
@@ -150,21 +150,61 @@ export function ProductPage() {
     setFeatModal({ open: false, editing: null });
   };
 
+  const openCreateBug = () => {
+    setBTitle('');
+    setBArea('Discovery');
+    setBSev('Medium');
+    setBNotes('');
+    setBugModal({ open: true, editing: null });
+  };
+
+  const openEditBug = (bug: ProductBug) => {
+    setBTitle(bug.title);
+    setBArea(bug.area);
+    setBSev(bug.severity);
+    setBNotes(bug.notes);
+    setBugModal({ open: true, editing: bug });
+  };
+
   const saveBug = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bTitle.trim()) return;
-    addBug({ title: bTitle.trim(), area: bArea, severity: bSev, status: 'Open', reportedDate: getTodayISO(), notes: bNotes.trim() });
+    if (bugModal.editing) {
+      updateBug(bugModal.editing.id, { title: bTitle.trim(), area: bArea, severity: bSev, notes: bNotes.trim() });
+    } else {
+      addBug({ title: bTitle.trim(), area: bArea, severity: bSev, status: 'Open', reportedDate: getTodayISO(), notes: bNotes.trim() });
+    }
     setBTitle('');
     setBNotes('');
-    setBugModalOpen(false);
+    setBugModal({ open: false, editing: null });
+  };
+
+  const openCreateFeedback = () => {
+    setFbSource('Early user');
+    setFbArea('Social');
+    setFbPrio('Medium');
+    setFbSummary('');
+    setFbModal({ open: true, editing: null });
+  };
+
+  const openEditFeedback = (fb: UserFeedback) => {
+    setFbSource(fb.source);
+    setFbArea(fb.area);
+    setFbPrio(fb.priority);
+    setFbSummary(fb.summary);
+    setFbModal({ open: true, editing: fb });
   };
 
   const saveFeedback = (e: React.FormEvent) => {
     e.preventDefault();
     if (!fbSummary.trim()) return;
-    addFeedback({ source: fbSource.trim() || 'User', area: fbArea, priority: fbPrio, summary: fbSummary.trim(), status: 'New', date: getTodayISO() });
+    if (fbModal.editing) {
+      updateFeedback(fbModal.editing.id, { source: fbSource.trim() || 'User', area: fbArea, priority: fbPrio, summary: fbSummary.trim() });
+    } else {
+      addFeedback({ source: fbSource.trim() || 'User', area: fbArea, priority: fbPrio, summary: fbSummary.trim(), status: 'New', date: getTodayISO() });
+    }
     setFbSummary('');
-    setFbModalOpen(false);
+    setFbModal({ open: false, editing: null });
   };
 
   const openCreateRelease = () => {
@@ -236,11 +276,11 @@ export function ProductPage() {
         subtitle="Manage Radaa's Discovery, Social, Events, Business, and Experiences ecosystem, bugs, and user feedback."
         action={
           tab === 'bugs' ? (
-            <PrimaryButton onClick={() => setBugModalOpen(true)}>
+            <PrimaryButton onClick={openCreateBug}>
               <Plus className="w-4 h-4" /> Log bug
             </PrimaryButton>
           ) : tab === 'feedback' ? (
-            <PrimaryButton onClick={() => setFbModalOpen(true)}>
+            <PrimaryButton onClick={openCreateFeedback}>
               <Plus className="w-4 h-4" /> Add feedback
             </PrimaryButton>
           ) : tab === 'releases' ? (
@@ -443,7 +483,7 @@ export function ProductPage() {
 
       {tab === 'bugs' && (
         state.productBugs.length === 0 ? (
-          <EmptyState title="No bugs logged" description="Track any app issues, crashes, or UI glitches discovered by you or early testers." action={<PrimaryButton onClick={() => setBugModalOpen(true)}>Log first bug</PrimaryButton>} />
+          <EmptyState title="No bugs logged" description="Track any app issues, crashes, or UI glitches discovered by you or early testers." action={<PrimaryButton onClick={openCreateBug}>Log first bug</PrimaryButton>} />
         ) : (
           <div className="bg-white border border-[#E3E6EB] rounded-xl divide-y divide-[#ECEEF2]">
             {state.productBugs.map((bug) => (
@@ -459,7 +499,7 @@ export function ProductPage() {
                   <div className="text-sm font-bold text-[#0C0D0F] mt-0.5">{bug.title}</div>
                   {bug.notes && <p className="text-xs text-[#3F444D] mt-1">{bug.notes}</p>}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <select
                     value={bug.status}
                     onChange={(e) => updateBug(bug.id, { status: e.target.value as ProductBug['status'] })}
@@ -469,7 +509,8 @@ export function ProductPage() {
                     <option value="Investigating">Investigating</option>
                     <option value="Resolved">Resolved</option>
                   </select>
-                  <button type="button" onClick={() => setDeleteTarget({ type: 'bug', id: bug.id, label: bug.title })} className="p-2 text-[#626975] hover:text-red-700 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                  <button type="button" onClick={() => openEditBug(bug)} aria-label={`Edit ${bug.title}`} className="p-2 text-[#626975] hover:text-[#0C0D0F] cursor-pointer"><Edit3 className="w-4 h-4" /></button>
+                  <button type="button" onClick={() => setDeleteTarget({ type: 'bug', id: bug.id, label: bug.title })} aria-label={`Delete ${bug.title}`} className="p-2 text-[#626975] hover:text-red-700 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
             ))}
@@ -479,7 +520,7 @@ export function ProductPage() {
 
       {tab === 'feedback' && (
         state.userFeedback.length === 0 ? (
-          <EmptyState title="No user feedback logged yet" description="Capture notes from DMs, WhatsApp chats, and early user interviews to guide your roadmap." action={<PrimaryButton onClick={() => setFbModalOpen(true)}>Add feedback</PrimaryButton>} />
+          <EmptyState title="No user feedback logged yet" description="Capture notes from DMs, WhatsApp chats, and early user interviews to guide your roadmap." action={<PrimaryButton onClick={openCreateFeedback}>Add feedback</PrimaryButton>} />
         ) : (
           <div className="bg-white border border-[#E3E6EB] rounded-xl divide-y divide-[#ECEEF2]">
             {state.userFeedback.map((fb) => (
@@ -491,7 +532,7 @@ export function ProductPage() {
                     <div className="text-sm font-medium text-[#0C0D0F] mt-0.5">{fb.summary}</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <select
                     value={fb.status}
                     onChange={(e) => updateFeedback(fb.id, { status: e.target.value as UserFeedback['status'] })}
@@ -502,7 +543,8 @@ export function ProductPage() {
                     <option value="Planned">Planned</option>
                     <option value="Done">Done</option>
                   </select>
-                  <button type="button" onClick={() => setDeleteTarget({ type: 'feedback', id: fb.id, label: fb.summary })} className="p-2 text-[#626975] hover:text-red-700 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                  <button type="button" onClick={() => openEditFeedback(fb)} aria-label="Edit feedback" className="p-2 text-[#626975] hover:text-[#0C0D0F] cursor-pointer"><Edit3 className="w-4 h-4" /></button>
+                  <button type="button" onClick={() => setDeleteTarget({ type: 'feedback', id: fb.id, label: fb.summary })} aria-label="Delete feedback" className="p-2 text-[#626975] hover:text-red-700 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
             ))}
@@ -525,7 +567,7 @@ export function ProductPage() {
         </form>
       </Modal>
 
-      <Modal open={bugModalOpen} onClose={() => setBugModalOpen(false)} title="Log bug" maxWidth="md" footer={<><SecondaryButton onClick={() => setBugModalOpen(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="bug-form">Log bug</PrimaryButton></>}>
+      <Modal open={bugModal.open} onClose={() => setBugModal({ open: false, editing: null })} title={bugModal.editing ? 'Edit bug' : 'Log bug'} maxWidth="md" footer={<><SecondaryButton onClick={() => setBugModal({ open: false, editing: null })}>Cancel</SecondaryButton><PrimaryButton type="submit" form="bug-form">{bugModal.editing ? 'Save changes' : 'Log bug'}</PrimaryButton></>}>
         <form id="bug-form" onSubmit={saveBug} className="space-y-4">
           <div><FieldLabel htmlFor="b-title" required>Bug summary</FieldLabel><input id="b-title" value={bTitle} onChange={(e) => setBTitle(e.target.value)} className={inputClass} required /></div>
           <div className="grid grid-cols-2 gap-3">
@@ -536,7 +578,7 @@ export function ProductPage() {
         </form>
       </Modal>
 
-      <Modal open={fbModalOpen} onClose={() => setFbModalOpen(false)} title="Add user feedback" maxWidth="md" footer={<><SecondaryButton onClick={() => setFbModalOpen(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="fb-form">Save feedback</PrimaryButton></>}>
+      <Modal open={fbModal.open} onClose={() => setFbModal({ open: false, editing: null })} title={fbModal.editing ? 'Edit user feedback' : 'Add user feedback'} maxWidth="md" footer={<><SecondaryButton onClick={() => setFbModal({ open: false, editing: null })}>Cancel</SecondaryButton><PrimaryButton type="submit" form="fb-form">{fbModal.editing ? 'Save changes' : 'Save feedback'}</PrimaryButton></>}>
         <form id="fb-form" onSubmit={saveFeedback} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div><FieldLabel htmlFor="fb-src">Source</FieldLabel><input id="fb-src" value={fbSource} onChange={(e) => setFbSource(e.target.value)} placeholder="DM, WhatsApp, User test" className={inputClass} /></div>

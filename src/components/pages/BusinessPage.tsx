@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { RevenueStream } from '../../types/growth';
+import type { ExpenseEntry, RevenueStream } from '../../types/growth';
 import { formatShortDate, getTodayISO } from '../../utils/dates';
 import { downloadCsv } from '../../utils/exportCsv';
 import { ConfirmDialog, Modal } from '../ui/Modal';
@@ -31,6 +31,7 @@ export function BusinessPage() {
     updateRevenueStream,
     deleteRevenueStream,
     addExpense,
+    updateExpense,
     deleteExpense,
     showToast,
     quickCreate,
@@ -50,7 +51,7 @@ export function BusinessPage() {
   const [rCampaign, setRCampaign] = useState('');
   const [rNotes, setRNotes] = useState('');
 
-  const [expModalOpen, setExpModalOpen] = useState(false);
+  const [expModal, setExpModal] = useState<{ open: boolean; editing: ExpenseEntry | null }>({ open: false, editing: null });
   const [eDate, setEDate] = useState(getTodayISO());
   const [eLabel, setELabel] = useState('');
   const [eCat, setECat] = useState('Operations');
@@ -60,10 +61,20 @@ export function BusinessPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'rev' | 'exp'; id: string; label: string } | null>(null);
 
+  const openExpEdit = (exp: ExpenseEntry | null) => {
+    setEDate(exp?.date ?? getTodayISO());
+    setELabel(exp?.label ?? '');
+    setECat(exp?.category ?? 'Operations');
+    setEAmount(exp ? String(exp.amount) : '');
+    setECampaign(exp?.campaignId ?? '');
+    setENotes(exp?.notes ?? '');
+    setExpModal({ open: true, editing: exp });
+  };
+
   useEffect(() => {
     if (quickCreate === 'expense') {
       setTab('expenses');
-      setExpModalOpen(true);
+      openExpEdit(null);
       clearQuickCreate();
     }
   }, [quickCreate, clearQuickCreate]);
@@ -129,18 +140,20 @@ export function BusinessPage() {
   const saveExpense = (e: React.FormEvent) => {
     e.preventDefault();
     if (!eLabel.trim()) return;
-    addExpense({
+    const payload = {
       date: eDate,
       label: eLabel.trim(),
       category: eCat.trim() || 'Operations',
       amount: Math.max(0, Number(eAmount) || 0),
       campaignId: eCampaign,
       notes: eNotes.trim(),
-    });
+    };
+    if (expModal.editing) updateExpense(expModal.editing.id, payload);
+    else addExpense(payload);
     setELabel('');
     setEAmount('');
     setENotes('');
-    setExpModalOpen(false);
+    setExpModal({ open: false, editing: null });
   };
 
   const exportCsv = () => {
@@ -200,7 +213,7 @@ export function BusinessPage() {
           </button>
           <button
             type="button"
-            onClick={() => (tab === 'expenses' ? setExpModalOpen(true) : openRevEdit(null))}
+            onClick={() => (tab === 'expenses' ? openExpEdit(null) : openRevEdit(null))}
             className="h-9 px-3.5 rounded-full bg-[var(--brand-accent)] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -317,7 +330,7 @@ export function BusinessPage() {
         <EmptyState
           title="No expenses recorded yet"
           description="Log campaign spend, printing, venue deposits, or software tools to track real cashflow."
-          action={<PrimaryButton onClick={() => setExpModalOpen(true)}>Log first expense</PrimaryButton>}
+          action={<PrimaryButton onClick={() => openExpEdit(null)}>Log first expense</PrimaryButton>}
         />
       ) : (
         <div className="space-y-3">
@@ -331,14 +344,24 @@ export function BusinessPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="text-xs text-[#6A707C]">{formatShortDate(exp.date)} · {exp.category}</div>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget({ type: 'exp', id: exp.id, label: exp.label })}
-                      aria-label={`Delete ${exp.label}`}
-                      className="p-1 text-[#6A707C] hover:text-[#DC2626] cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openExpEdit(exp)}
+                        aria-label={`Edit ${exp.label}`}
+                        className="p-1 text-[#6A707C] hover:text-[#111318] cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ type: 'exp', id: exp.id, label: exp.label })}
+                        aria-label={`Delete ${exp.label}`}
+                        className="p-1 text-[#6A707C] hover:text-[#DC2626] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="text-[15px] font-bold text-[#111318] tabular-nums mt-0.5">
                     KES {exp.amount.toLocaleString()}
@@ -394,14 +417,14 @@ export function BusinessPage() {
       </Modal>
 
       <Modal
-        open={expModalOpen}
-        onClose={() => setExpModalOpen(false)}
-        title="Log expense"
+        open={expModal.open}
+        onClose={() => setExpModal({ open: false, editing: null })}
+        title={expModal.editing ? 'Edit expense' : 'Log expense'}
         maxWidth="md"
         footer={
           <>
-            <SecondaryButton onClick={() => setExpModalOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="submit" form="exp-form">Save expense</PrimaryButton>
+            <SecondaryButton onClick={() => setExpModal({ open: false, editing: null })}>Cancel</SecondaryButton>
+            <PrimaryButton type="submit" form="exp-form">{expModal.editing ? 'Save changes' : 'Save expense'}</PrimaryButton>
           </>
         }
       >

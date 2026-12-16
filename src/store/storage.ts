@@ -1108,18 +1108,41 @@ export function loadPersistedState(): { state: AppState; recoveredFromError: boo
   }
 }
 
-export function savePersistedState(state: AppState): { ok: boolean; error?: string } {
+export function savePersistedState(state: AppState): { ok: boolean; error?: string; bytes?: number } {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
       return { ok: false, error: 'Local storage unavailable.' };
     }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    return { ok: true };
+    const serialized = JSON.stringify(state);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    return { ok: true, bytes: serialized.length };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Unable to save data to browser storage.',
     };
+  }
+}
+
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      const already = await navigator.storage.persisted();
+      if (already) return true;
+      return await navigator.storage.persist();
+    }
+  } catch {
+    // Ignore storage persistence errors on unsupported browsers
+  }
+  return false;
+}
+
+export function getStoredPayloadBytes(): number {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return 0;
+    return (window.localStorage.getItem(STORAGE_KEY) ?? '').length;
+  } catch {
+    return 0;
   }
 }
 
@@ -1136,10 +1159,11 @@ export function exportStateAsJson(state: AppState): void {
   const stamp = new Date().toISOString().slice(0, 10);
   a.href = url;
   a.download = `radaa-hq-backup-${stamp}.json`;
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function parseImportedJson(text: string): { state?: AppState; error?: string } {
