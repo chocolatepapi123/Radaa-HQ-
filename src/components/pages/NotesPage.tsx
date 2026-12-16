@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Archive, CheckSquare, Edit3, ExternalLink, FileText, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { Archive, Check, CheckSquare, Edit3, ExternalLink, FileText, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { WEEKLY_REVIEW_QUESTIONS } from '../../data/executionSeeds';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { DecisionLogItem, FounderNote, NoteCategory, PeriodicReview } from '../../types/growth';
-import { formatRelativeTimestamp, formatShortDate, getTodayISO } from '../../utils/dates';
+import { formatRelativeTimestamp, formatShortDate, getTodayISO, isOverdue } from '../../utils/dates';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -30,7 +31,7 @@ const NOTE_CATEGORIES: NoteCategory[] = [
   'Founder note',
 ];
 
-type WorkspaceTab = 'notes' | 'decisions' | 'reviews' | 'links';
+type WorkspaceTab = 'cadence' | 'notes' | 'decisions' | 'reviews' | 'links';
 
 export function NotesPage() {
   const {
@@ -47,11 +48,13 @@ export function NotesPage() {
     deleteReview,
     addLink,
     deleteLink,
+    updateFounderRoutine,
+    toggleTaskComplete,
     quickCreate,
     clearQuickCreate,
   } = useGrowth();
 
-  const [tab, setTab] = useState<WorkspaceTab>('notes');
+  const [tab, setTab] = useState<WorkspaceTab>('cadence');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'All' | NoteCategory>('All');
   const [showArchived, setShowArchived] = useState(false);
@@ -77,6 +80,7 @@ export function NotesPage() {
   const [rvWins, setRvWins] = useState('');
   const [rvBlockers, setRvBlockers] = useState('');
   const [rvNext, setRvNext] = useState('');
+  const [rvChecklist, setRvChecklist] = useState<Record<string, string>>({});
 
   // Link modal
   const [linkModal, setLinkModal] = useState(false);
@@ -133,11 +137,23 @@ export function NotesPage() {
   const saveReview = (e: React.FormEvent) => {
     e.preventDefault();
     if (!rvLabel.trim()) return;
-    addReview({ periodType: rvType, periodLabel: rvLabel.trim(), wins: rvWins.trim(), blockers: rvBlockers.trim(), nextPriorities: rvNext.trim() });
+    const cleanedChecklist: Record<string, string> = {};
+    Object.entries(rvChecklist).forEach(([k, v]) => {
+      if (v.trim()) cleanedChecklist[k] = v.trim();
+    });
+    addReview({
+      periodType: rvType,
+      periodLabel: rvLabel.trim(),
+      wins: rvWins.trim(),
+      blockers: rvBlockers.trim(),
+      nextPriorities: rvNext.trim(),
+      checklist: Object.keys(cleanedChecklist).length > 0 ? cleanedChecklist : undefined,
+    });
     setRvLabel('');
     setRvWins('');
     setRvBlockers('');
     setRvNext('');
+    setRvChecklist({});
     setRevModal(false);
   };
 
@@ -164,11 +180,36 @@ export function NotesPage() {
       .sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : b.updatedAt.localeCompare(a.updatedAt)));
   }, [state.notes, search, categoryFilter, showArchived]);
 
+  const routine = state.founderRoutine ?? {
+    todayDate: getTodayISO(),
+    topThreePriorities: ['', '', ''],
+    quickBlockers: '',
+    dailyNotes: '',
+    weeklyChecklist: [],
+    monthlyChecklist: [],
+    updatedAt: '',
+  };
+
+  const todayIso = getTodayISO();
+  const focusTasks = useMemo(
+    () =>
+      state.tasks
+        .filter((t) => t.status !== 'Completed' && t.status !== 'Cancelled')
+        .sort((a, b) => {
+          const aDue = a.dueDate <= todayIso ? 0 : 1;
+          const bDue = b.dueDate <= todayIso ? 0 : 1;
+          if (aDue !== bDue) return aDue - bDue;
+          return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
+        })
+        .slice(0, 6),
+    [state.tasks, todayIso]
+  );
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Founder Workspace & Decisions"
-        subtitle="Meeting notes, strategy thoughts, decision log, weekly/monthly reviews, parking lot, and key links."
+        subtitle="Daily founder cadence, 13-point weekly growth review, notes, decision log, and key links."
         action={
           tab === 'decisions' ? (
             <PrimaryButton onClick={() => setDecModal(true)}><Plus className="w-4 h-4" /> Log decision</PrimaryButton>
@@ -176,6 +217,8 @@ export function NotesPage() {
             <PrimaryButton onClick={() => setRevModal(true)}><Plus className="w-4 h-4" /> New review</PrimaryButton>
           ) : tab === 'links' ? (
             <PrimaryButton onClick={() => setLinkModal(true)}><Plus className="w-4 h-4" /> Add link</PrimaryButton>
+          ) : tab === 'cadence' ? (
+            <PrimaryButton onClick={() => { setTab('reviews'); setRevModal(true); }}><Plus className="w-4 h-4" /> Weekly Review</PrimaryButton>
           ) : (
             <PrimaryButton onClick={openNoteCreate}><Plus className="w-4 h-4" /> New note</PrimaryButton>
           )
@@ -186,6 +229,7 @@ export function NotesPage() {
         <div className="inline-flex items-center gap-1 p-1 bg-[#E9ECF1] rounded-xl min-w-max">
           {(
             [
+              { id: 'cadence', label: 'Founder Cadence' },
               { id: 'notes', label: `Notes & Parking Lot (${state.notes.filter((n) => !n.archived).length})` },
               { id: 'decisions', label: `Decision Log (${state.decisions.length})` },
               { id: 'reviews', label: `Reviews (${state.reviews.length})` },
@@ -198,6 +242,141 @@ export function NotesPage() {
           ))}
         </div>
       </div>
+
+      {tab === 'cadence' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-base font-bold text-[#0C0D0F]">Today&apos;s Top 3 Priorities</h2>
+                <span className="text-xs font-mono-num text-[#626975]">{todayIso} (EAT)</span>
+              </div>
+              <div className="space-y-2.5">
+                {[0, 1, 2].map((idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-[#F5F6FA] text-xs font-bold text-[#111318] flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    <input
+                      value={routine.topThreePriorities[idx] ?? ''}
+                      onChange={(e) => {
+                        const next = [...routine.topThreePriorities];
+                        while (next.length < 3) next.push('');
+                        next[idx] = e.target.value;
+                        updateFounderRoutine({ todayDate: todayIso, topThreePriorities: next });
+                      }}
+                      placeholder={`Priority ${idx + 1} for today...`}
+                      className={inputClass}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <FieldLabel htmlFor="fr-blk">Quick blockers</FieldLabel>
+                  <textarea
+                    id="fr-blk"
+                    value={routine.quickBlockers}
+                    onChange={(e) => updateFounderRoutine({ quickBlockers: e.target.value })}
+                    placeholder="What is blocking progress today?"
+                    className={textareaClass}
+                  />
+                </div>
+                <div>
+                  <FieldLabel htmlFor="fr-notes">Daily founder log</FieldLabel>
+                  <textarea
+                    id="fr-notes"
+                    value={routine.dailyNotes}
+                    onChange={(e) => updateFounderRoutine({ dailyNotes: e.target.value })}
+                    placeholder="Wins, conversations, quick observations..."
+                    className={textareaClass}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-base font-bold text-[#0C0D0F]">Due Today &amp; Next Sprint Tasks</h2>
+                <span className="text-xs text-[#626975]">{focusTasks.length} active</span>
+              </div>
+              <div className="divide-y divide-[#ECEEF2]">
+                {focusTasks.map((task) => {
+                  const overdue = isOverdue(task.dueDate);
+                  return (
+                    <div key={task.id} className="py-2.5 flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleTaskComplete(task.id)}
+                        aria-label={`Complete "${task.title}"`}
+                        className="mt-0.5 w-5 h-5 rounded-md border border-[#CFD4DD] hover:border-[var(--brand-accent)] flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        {task.status === 'Completed' && <Check className="w-3.5 h-3.5 text-[#15803D]" />}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold text-[#111318] leading-snug">{task.title}</div>
+                        <div className="text-[11px] text-[#6A707C] mt-0.5">
+                          <span className={overdue ? 'text-[#DC2626] font-semibold' : ''}>{formatShortDate(task.dueDate)}</span>
+                          {' · '}
+                          <span>{task.department || task.project || 'General'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-3">
+              <h3 className="text-sm font-bold text-[#0C0D0F]">Weekly Operating Rhythm Checklist</h3>
+              <div className="space-y-2">
+                {routine.weeklyChecklist.map((item) => (
+                  <label key={item.id} className="flex items-start gap-2.5 text-sm text-[#3F444D] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={() =>
+                        updateFounderRoutine({
+                          weeklyChecklist: routine.weeklyChecklist.map((w) =>
+                            w.id === item.id ? { ...w, done: !w.done } : w
+                          ),
+                        })
+                      }
+                      className="mt-1 w-4 h-4 accent-[var(--brand-accent)]"
+                    />
+                    <span className={item.done ? 'line-through text-[#868E9B]' : ''}>{item.label}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-3">
+              <h3 className="text-sm font-bold text-[#0C0D0F]">Monthly Reset Checklist</h3>
+              <div className="space-y-2">
+                {routine.monthlyChecklist.map((item) => (
+                  <label key={item.id} className="flex items-start gap-2.5 text-sm text-[#3F444D] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={() =>
+                        updateFounderRoutine({
+                          monthlyChecklist: routine.monthlyChecklist.map((m) =>
+                            m.id === item.id ? { ...m, done: !m.done } : m
+                          ),
+                        })
+                      }
+                      className="mt-1 w-4 h-4 accent-[var(--brand-accent)]"
+                    />
+                    <span className={item.done ? 'line-through text-[#868E9B]' : ''}>{item.label}</span>
+                  </label>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
 
       {tab === 'notes' && (
         <div className="space-y-4">
@@ -302,6 +481,19 @@ export function NotesPage() {
                   <div><div className="font-bold text-[#0C0D0F] mb-1">Blockers</div><p className="text-[#3F444D] whitespace-pre-wrap">{r.blockers || '—'}</p></div>
                   <div><div className="font-bold text-[#0C0D0F] mb-1">Next priorities</div><p className="text-[#3F444D] whitespace-pre-wrap">{r.nextPriorities || '—'}</p></div>
                 </div>
+                {r.checklist && Object.keys(r.checklist).length > 0 && (
+                  <div className="pt-2 border-t border-[#ECEEF2] space-y-1.5">
+                    <div className="text-xs font-bold text-[#0C0D0F]">13-Point Growth Review Answers</div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                      {WEEKLY_REVIEW_QUESTIONS.filter((q) => r.checklist?.[q.key]).map((q) => (
+                        <div key={q.key} className="bg-[#F8F9FA] rounded-lg p-2.5">
+                          <div className="font-semibold text-[#0C0D0F]">{q.label}</div>
+                          <p className="text-[#3F444D] mt-0.5 whitespace-pre-wrap">{r.checklist?.[q.key]}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </article>
             ))}
           </div>
@@ -350,15 +542,34 @@ export function NotesPage() {
         </form>
       </Modal>
 
-      <Modal open={revModal} onClose={() => setRevModal(false)} title="New weekly / monthly review" footer={<><SecondaryButton onClick={() => setRevModal(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="rv-form">Save</PrimaryButton></>}>
+      <Modal open={revModal} onClose={() => setRevModal(false)} title="13-Point Founder Growth Review" maxWidth="xl" footer={<><SecondaryButton onClick={() => setRevModal(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="rv-form">Save</PrimaryButton></>}>
         <form id="rv-form" onSubmit={saveReview} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div><FieldLabel htmlFor="rv-type">Type</FieldLabel><select id="rv-type" value={rvType} onChange={(e) => setRvType(e.target.value as PeriodicReview['periodType'])} className={inputClass}><option value="Weekly">Weekly</option><option value="Monthly">Monthly</option></select></div>
             <div><FieldLabel htmlFor="rv-lbl" required>Period label</FieldLabel><input id="rv-lbl" value={rvLabel} onChange={(e) => setRvLabel(e.target.value)} placeholder="e.g. Week of 16 Dec 2026" className={inputClass} required /></div>
           </div>
-          <div><FieldLabel htmlFor="rv-w">Key wins</FieldLabel><textarea id="rv-w" value={rvWins} onChange={(e) => setRvWins(e.target.value)} className={textareaClass} /></div>
-          <div><FieldLabel htmlFor="rv-b">Blockers / lessons</FieldLabel><textarea id="rv-b" value={rvBlockers} onChange={(e) => setRvBlockers(e.target.value)} className={textareaClass} /></div>
-          <div><FieldLabel htmlFor="rv-n">Next priorities</FieldLabel><textarea id="rv-n" value={rvNext} onChange={(e) => setRvNext(e.target.value)} className={textareaClass} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><FieldLabel htmlFor="rv-w">Key wins</FieldLabel><textarea id="rv-w" value={rvWins} onChange={(e) => setRvWins(e.target.value)} className={textareaClass} /></div>
+            <div><FieldLabel htmlFor="rv-b">Blockers / lessons</FieldLabel><textarea id="rv-b" value={rvBlockers} onChange={(e) => setRvBlockers(e.target.value)} className={textareaClass} /></div>
+            <div><FieldLabel htmlFor="rv-n">Next priorities</FieldLabel><textarea id="rv-n" value={rvNext} onChange={(e) => setRvNext(e.target.value)} className={textareaClass} /></div>
+          </div>
+          <div className="pt-2 border-t border-[#ECEEF2] space-y-3">
+            <div className="text-xs font-bold text-[#0C0D0F]">Structured 13-Point Weekly Founder Growth Review (fill what applies)</div>
+            <div className="space-y-2.5 max-h-[42vh] overflow-y-auto pr-1">
+              {WEEKLY_REVIEW_QUESTIONS.map((q) => (
+                <div key={q.key}>
+                  <FieldLabel htmlFor={`rv-q-${q.key}`}>{q.label}</FieldLabel>
+                  <input
+                    id={`rv-q-${q.key}`}
+                    value={rvChecklist[q.key] ?? ''}
+                    onChange={(e) => setRvChecklist((prev) => ({ ...prev, [q.key]: e.target.value }))}
+                    placeholder={q.placeholder}
+                    className={inputClass}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         </form>
       </Modal>
 

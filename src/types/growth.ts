@@ -13,11 +13,27 @@ export type NavSection =
   | 'notes'
   | 'settings';
 
-export type Platform = 'Instagram' | 'TikTok' | 'X' | 'WhatsApp' | 'Other';
+export type Platform =
+  | 'Instagram'
+  | 'TikTok'
+  | 'Facebook'
+  | 'WhatsApp'
+  | 'YouTube'
+  | 'X'
+  | 'Google Search'
+  | 'Other';
 
 export type ContentStatus = 'Idea' | 'Draft' | 'Ready' | 'Scheduled' | 'Published';
 
 export type ContentApprovalStatus = 'Pending' | 'Approved' | 'Changes needed';
+
+export type ContentShow =
+  | "What's the Move?"
+  | 'The Group Chat'
+  | 'Radaa Finds'
+  | 'Outside with Radaa'
+  | 'Make a Plan'
+  | 'General';
 
 export type ContentCategory =
   | 'Discovery'
@@ -33,9 +49,9 @@ export type CampaignStatus = 'Planned' | 'Active' | 'Paused' | 'Completed' | 'Ar
 
 export type TaskPriority = 'High' | 'Medium' | 'Low';
 
-export type TaskStatus = 'Open' | 'In progress' | 'Completed';
+export type TaskStatus = 'Not started' | 'In progress' | 'Blocked' | 'Completed' | 'Cancelled';
 
-export type ProjectStatus = 'Planned' | 'Active' | 'Paused' | 'Completed' | 'Archived';
+export type ProjectStatus = 'Not started' | 'In progress' | 'Blocked' | 'Completed' | 'Cancelled' | 'Archived';
 
 export type PartnerStage =
   | 'Prospect'
@@ -66,6 +82,7 @@ export type ProductArea =
   | 'Social'
   | 'Events'
   | 'Spots'
+  | 'Movies'
   | 'Radas'
   | 'Outings'
   | 'Groups'
@@ -139,12 +156,14 @@ export interface StrategicRisk {
 export interface StrategicObjective {
   id: string;
   objective: string;
+  timeframe?: string;
+  baseline?: string;
   keyResults: string[];
   target: string;
   progress: number;
   owner: string;
   deadline: string;
-  status: 'On track' | 'At risk' | 'Planned' | 'Achieved';
+  status: 'Not started' | 'In progress' | 'Blocked' | 'Completed' | 'Cancelled' | 'On track' | 'At risk' | 'Planned' | 'Achieved';
   initiativeIds: string[];
   projectIds: string[];
   campaignIds: string[];
@@ -194,6 +213,8 @@ export interface Project {
   description: string;
   objective: string;
   department: string;
+  owner?: string;
+  dependencies?: string[];
   priority: PriorityLevel;
   startDate: string;
   endDate: string;
@@ -217,9 +238,13 @@ export interface ContentItem {
   platform: Platform;
   format: string;
   category: ContentCategory;
+  show?: ContentShow;
   status: ContentStatus;
   approvalStatus?: ContentApprovalStatus;
   priority: PriorityLevel;
+  targetAudience?: string;
+  productDestination?: string;
+  productionRequirements?: string;
   hook: string;
   script: string;
   supportingLine: string;
@@ -256,6 +281,8 @@ export interface Campaign {
   isSignature: boolean;
   objective: string;
   concept?: string;
+  coreMessage?: string;
+  targetMetrics?: string;
   description: string;
   targetAudience: string;
   platforms: Platform[];
@@ -286,9 +313,15 @@ export interface SubTask {
 export interface TaskItem {
   id: string;
   title: string;
+  description?: string;
   status: TaskStatus;
   priority: TaskPriority;
   dueDate: string;
+  owner?: string;
+  estimatedEffort?: string;
+  dependencies?: string[];
+  completionCriteria?: string;
+  linkUrl?: string;
   campaignId: string;
   featureId: string;
   contentId: string;
@@ -345,6 +378,15 @@ export interface NinetyDayTargets {
   venueRelationships: number;
   currentMau: number;
   currentVenueRelationships: number;
+  firstMeaningfulActions?: number;
+  returning7d?: number;
+  returning30d?: number;
+  freshEventsCount?: number;
+  activeSpotsCount?: number;
+  radasCreated?: number;
+  outingsCreated?: number;
+  referralsCount?: number;
+  trafficSourcesNote?: string;
 }
 
 export interface MetricSnapshot {
@@ -362,6 +404,15 @@ export interface MetricSnapshot {
   saves: number;
   profileVisits: number;
   linkClicks: number;
+  firstMeaningfulActions?: number;
+  returning7d?: number;
+  returning30d?: number;
+  freshEventsCount?: number;
+  activeSpotsCount?: number;
+  radasCreated?: number;
+  outingsCreated?: number;
+  referralsCount?: number;
+  trafficSourcesNote?: string;
   notes: string;
   createdAt: string;
 }
@@ -436,9 +487,11 @@ export interface GrowthExperiment {
   id: string;
   title: string;
   channel: string;
+  audience?: string;
+  implementation?: string;
   hypothesis: string;
   metricToWatch: string;
-  status: 'Planned' | 'Running' | 'Completed' | 'Paused';
+  status: 'Not started' | 'Planned' | 'Running' | 'Completed' | 'Paused';
   campaignId: string;
   outcome: string;
   startDate: string;
@@ -481,7 +534,38 @@ export interface PeriodicReview {
   wins: string;
   blockers: string;
   nextPriorities: string;
+  checklist?: Record<string, string>;
   createdAt: string;
+}
+
+export interface ChannelPlanChecklistItem {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface ChannelPlan {
+  id: string;
+  platform: Platform;
+  status: 'Active' | 'Launching' | 'Planned';
+  profileUrl: string;
+  cadence: string;
+  primaryContent: string;
+  distributionWorkflow: string;
+  ctaPattern: string;
+  manualChecklist: ChannelPlanChecklistItem[];
+  notes: string;
+  updatedAt: string;
+}
+
+export interface FounderRoutine {
+  todayDate: string;
+  topThreePriorities: string[];
+  quickBlockers: string;
+  dailyNotes: string;
+  weeklyChecklist: { id: string; label: string; done: boolean }[];
+  monthlyChecklist: { id: string; label: string; done: boolean }[];
+  updatedAt: string;
 }
 
 export interface FounderNote {
@@ -528,5 +612,7 @@ export interface AppState {
   links: ImportantLink[];
   reviews: PeriodicReview[];
   notes: FounderNote[];
+  channelPlans?: ChannelPlan[];
+  founderRoutine?: FounderRoutine;
   activity: ActivityEntry[];
 }

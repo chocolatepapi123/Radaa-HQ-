@@ -112,7 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
   const isSecondaryActive = secondarySections.includes(activeSection);
 
-  const openTaskCount = state.tasks.filter((t) => t.status !== 'Completed').length;
+  const openTaskCount = state.tasks.filter((t) => t.status !== 'Completed' && t.status !== 'Cancelled').length;
   const openBugCount = state.productBugs.filter((b) => b.status !== 'Resolved').length;
   const recentCount = Math.min(9, state.activity.length);
 

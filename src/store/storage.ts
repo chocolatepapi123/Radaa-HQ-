@@ -1,14 +1,18 @@
+import { CONTENT_ENRICHMENT } from '../data/executionSeeds';
 import { createStarterState, CURRENT_SCHEMA_VERSION, DEFAULT_DASHBOARD_ORDER } from '../data/seedData';
 import type {
   ActivityEntry,
   AppState,
   BrandConfig,
   Campaign,
+  ChannelPlan,
   ChannelTargets,
   ContentItem,
+  ContentShow,
   DecisionLogItem,
   ExpenseEntry,
   FounderNote,
+  FounderRoutine,
   GrowthExperiment,
   ImportantLink,
   MetricSnapshot,
@@ -85,7 +89,24 @@ function ensureUniqueIds<T extends { id: string }>(
   return result;
 }
 
-const VALID_PLATFORMS = new Set(['Instagram', 'TikTok', 'X', 'WhatsApp', 'Other']);
+const VALID_PLATFORMS = new Set([
+  'Instagram',
+  'TikTok',
+  'Facebook',
+  'WhatsApp',
+  'YouTube',
+  'X',
+  'Google Search',
+  'Other',
+]);
+const VALID_CONTENT_SHOWS = new Set<ContentShow>([
+  "What's the Move?",
+  'The Group Chat',
+  'Radaa Finds',
+  'Outside with Radaa',
+  'Make a Plan',
+  'General',
+]);
 const VALID_CONTENT_STATUS = new Set(['Idea', 'Draft', 'Ready', 'Scheduled', 'Published']);
 const VALID_APPROVAL_STATUS = new Set(['Pending', 'Approved', 'Changes needed']);
 const VALID_CONTENT_CATEGORY = new Set([
@@ -98,8 +119,34 @@ const VALID_CONTENT_CATEGORY = new Set([
 ]);
 const VALID_PRIORITY = new Set(['High', 'Medium', 'Low']);
 const VALID_CAMPAIGN_STATUS = new Set(['Planned', 'Active', 'Paused', 'Completed', 'Archived']);
-const VALID_PROJECT_STATUS = new Set(['Planned', 'Active', 'Paused', 'Completed', 'Archived']);
-const VALID_TASK_STATUS = new Set(['Open', 'In progress', 'Completed']);
+const VALID_PROJECT_STATUS = new Set(['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled', 'Archived']);
+const VALID_TASK_STATUS = new Set(['Not started', 'In progress', 'Blocked', 'Completed', 'Cancelled']);
+
+function normalizeTaskStatus(raw: string): TaskItem['status'] {
+  if (raw === 'Open') return 'Not started';
+  return (VALID_TASK_STATUS.has(raw) ? raw : 'Not started') as TaskItem['status'];
+}
+
+function normalizeProjectStatus(raw: string): Project['status'] {
+  if (raw === 'Planned') return 'Not started';
+  if (raw === 'Active') return 'In progress';
+  if (raw === 'Paused') return 'Blocked';
+  return (VALID_PROJECT_STATUS.has(raw) ? raw : 'Not started') as Project['status'];
+}
+
+function mergeMissingById<T extends { id: string }>(
+  existing: T[],
+  incoming: T[],
+  getKey: (item: T) => string
+): T[] {
+  const existingIds = new Set(existing.map((item) => item.id));
+  const existingKeys = new Set(existing.map((item) => getKey(item).trim().toLowerCase()));
+  const additions = incoming.filter(
+    (item) => !existingIds.has(item.id) && !existingKeys.has(getKey(item).trim().toLowerCase())
+  );
+  return additions.length > 0 ? [...existing, ...additions] : existing;
+}
+
 const VALID_PARTNER_STAGE = new Set([
   'Prospect',
   'Researching',
@@ -129,6 +176,7 @@ const VALID_AREAS = new Set([
   'Social',
   'Events',
   'Spots',
+  'Movies',
   'Radas',
   'Outings',
   'Groups',
@@ -199,22 +247,48 @@ function sanitizeTargets90d(raw: unknown, fallback: NinetyDayTargets): NinetyDay
     venueRelationships: Math.max(1, asNumber(raw.venueRelationships, fallback.venueRelationships)),
     currentMau: Math.max(0, asNumber(raw.currentMau, fallback.currentMau)),
     currentVenueRelationships: Math.max(0, asNumber(raw.currentVenueRelationships, fallback.currentVenueRelationships)),
+    firstMeaningfulActions:
+      raw.firstMeaningfulActions !== undefined ? Math.max(0, asNumber(raw.firstMeaningfulActions)) : fallback.firstMeaningfulActions,
+    returning7d: raw.returning7d !== undefined ? Math.max(0, asNumber(raw.returning7d)) : fallback.returning7d,
+    returning30d: raw.returning30d !== undefined ? Math.max(0, asNumber(raw.returning30d)) : fallback.returning30d,
+    freshEventsCount:
+      raw.freshEventsCount !== undefined ? Math.max(0, asNumber(raw.freshEventsCount)) : fallback.freshEventsCount,
+    activeSpotsCount:
+      raw.activeSpotsCount !== undefined ? Math.max(0, asNumber(raw.activeSpotsCount)) : fallback.activeSpotsCount,
+    radasCreated: raw.radasCreated !== undefined ? Math.max(0, asNumber(raw.radasCreated)) : fallback.radasCreated,
+    outingsCreated: raw.outingsCreated !== undefined ? Math.max(0, asNumber(raw.outingsCreated)) : fallback.outingsCreated,
+    referralsCount: raw.referralsCount !== undefined ? Math.max(0, asNumber(raw.referralsCount)) : fallback.referralsCount,
+    trafficSourcesNote: asString(raw.trafficSourcesNote, fallback.trafficSourcesNote ?? ''),
   };
 }
+
+const VALID_OBJECTIVE_STATUS = new Set([
+  'Not started',
+  'In progress',
+  'Blocked',
+  'Completed',
+  'Cancelled',
+  'On track',
+  'At risk',
+  'Planned',
+  'Achieved',
+]);
 
 function sanitizeObjectives(raw: unknown, fallback: StrategicObjective[]): StrategicObjective[] {
   if (!Array.isArray(raw)) return fallback;
   return raw.filter(isObject).map((o, idx) => {
-    const st = asString(o.status, 'Planned');
+    const st = asString(o.status, 'Not started');
     return {
       id: asString(o.id, `obj_${idx + 1}`),
       objective: asString(o.objective, 'Strategic objective'),
+      timeframe: asString(o.timeframe),
+      baseline: asString(o.baseline),
       keyResults: asStringArray(o.keyResults, []),
       target: asString(o.target, ''),
       progress: Math.max(0, Math.min(100, asNumber(o.progress, 0))),
       owner: asString(o.owner, 'Founder'),
       deadline: asString(o.deadline, ''),
-      status: (['On track', 'At risk', 'Planned', 'Achieved'].includes(st) ? st : 'Planned') as StrategicObjective['status'],
+      status: (VALID_OBJECTIVE_STATUS.has(st) ? st : 'Not started') as StrategicObjective['status'],
       initiativeIds: asStringArray(o.initiativeIds, []),
       projectIds: asStringArray(o.projectIds, []),
       campaignIds: asStringArray(o.campaignIds, []),
@@ -360,10 +434,12 @@ function sanitizeProjects(raw: unknown): Project[] {
         description: asString(p.description),
         objective: asString(p.objective),
         department: asString(p.department, 'Operations'),
+        owner: asString(p.owner, 'Founder'),
+        dependencies: asStringArray(p.dependencies, []),
         priority: (VALID_PRIORITY.has(pri) ? pri : 'Medium') as Project['priority'],
         startDate: asString(p.startDate),
         endDate: asString(p.endDate),
-        status: (VALID_PROJECT_STATUS.has(st) ? st : 'Planned') as Project['status'],
+        status: normalizeProjectStatus(st),
         progress: Math.max(0, Math.min(100, asNumber(p.progress, 0))),
         budget: Math.max(0, asNumber(p.budget, 0)),
         campaignIds: asStringArray(p.campaignIds, []),
@@ -391,6 +467,7 @@ function sanitizeContent(raw: unknown): ContentItem[] {
       const approval = asString(c.approvalStatus);
       const category = asString(c.category, 'Discovery');
       const priority = asString(c.priority, 'Medium');
+      const showRaw = asString(c.show, 'General');
       const defaultApproval: ContentItem['approvalStatus'] =
         status === 'Ready' || status === 'Scheduled' || status === 'Published' ? 'Approved' : 'Pending';
       return {
@@ -399,9 +476,13 @@ function sanitizeContent(raw: unknown): ContentItem[] {
         platform: (VALID_PLATFORMS.has(platform) ? platform : 'Instagram') as ContentItem['platform'],
         format: asString(c.format, 'Post'),
         category: (VALID_CONTENT_CATEGORY.has(category) ? category : 'Discovery') as ContentItem['category'],
+        show: (VALID_CONTENT_SHOWS.has(showRaw as ContentShow) ? showRaw : 'General') as ContentShow,
         status: (VALID_CONTENT_STATUS.has(status) ? status : 'Idea') as ContentItem['status'],
         approvalStatus: (VALID_APPROVAL_STATUS.has(approval) ? approval : defaultApproval) as ContentItem['approvalStatus'],
         priority: (VALID_PRIORITY.has(priority) ? priority : 'Medium') as ContentItem['priority'],
+        targetAudience: asString(c.targetAudience),
+        productDestination: asString(c.productDestination),
+        productionRequirements: asString(c.productionRequirements),
         hook: asString(c.hook),
         script: asString(c.script),
         supportingLine: asString(c.supportingLine),
@@ -451,6 +532,8 @@ function sanitizeCampaigns(raw: unknown): Campaign[] {
         isSignature: Boolean(c.isSignature),
         objective: asString(c.objective),
         concept: asString(c.concept),
+        coreMessage: asString(c.coreMessage),
+        targetMetrics: asString(c.targetMetrics),
         description: asString(c.description),
         targetAudience: asString(c.targetAudience),
         platforms: platforms.length > 0 ? platforms : ['Instagram'],
@@ -480,7 +563,7 @@ function sanitizeTasks(raw: unknown): TaskItem[] {
     .filter(isObject)
     .filter((t) => asString(t.title).trim().length > 0)
     .map((t, idx) => {
-      const status = asString(t.status, 'Open');
+      const status = asString(t.status, 'Not started');
       const priority = asString(t.priority, 'Medium');
       const subtasks = Array.isArray(t.subtasks)
         ? t.subtasks
@@ -495,9 +578,15 @@ function sanitizeTasks(raw: unknown): TaskItem[] {
       return {
         id: asString(t.id, `tsk_imp_${idx}`),
         title: asString(t.title),
-        status: (VALID_TASK_STATUS.has(status) ? status : 'Open') as TaskItem['status'],
+        description: asString(t.description),
+        status: normalizeTaskStatus(status),
         priority: (VALID_PRIORITY.has(priority) ? priority : 'Medium') as TaskItem['priority'],
         dueDate: asString(t.dueDate),
+        owner: asString(t.owner, 'Founder'),
+        estimatedEffort: asString(t.estimatedEffort),
+        dependencies: asStringArray(t.dependencies, []),
+        completionCriteria: asString(t.completionCriteria),
+        linkUrl: asString(t.linkUrl),
         campaignId: asString(t.campaignId),
         featureId: asString(t.featureId),
         contentId: asString(t.contentId),
@@ -537,7 +626,7 @@ function sanitizePartnerships(raw: unknown): Partnership[] {
         organization: asString(p.organization),
         contactPerson: asString(p.contactPerson),
         contactInfo: asString(p.contactInfo),
-        category: asString(p.category, 'Brand / Partner'),
+        category: asString(p.category, 'Brands'),
         opportunity: asString(p.opportunity),
         proposalStatus: asString(p.proposalStatus, 'Not sent'),
         lastContactDate: asString(p.lastContactDate),
@@ -574,6 +663,16 @@ function sanitizeMetrics(raw: unknown, fallback: MetricSnapshot[]): MetricSnapsh
       saves: Math.max(0, asNumber(m.saves)),
       profileVisits: Math.max(0, asNumber(m.profileVisits)),
       linkClicks: Math.max(0, asNumber(m.linkClicks)),
+      firstMeaningfulActions:
+        m.firstMeaningfulActions !== undefined ? Math.max(0, asNumber(m.firstMeaningfulActions)) : undefined,
+      returning7d: m.returning7d !== undefined ? Math.max(0, asNumber(m.returning7d)) : undefined,
+      returning30d: m.returning30d !== undefined ? Math.max(0, asNumber(m.returning30d)) : undefined,
+      freshEventsCount: m.freshEventsCount !== undefined ? Math.max(0, asNumber(m.freshEventsCount)) : undefined,
+      activeSpotsCount: m.activeSpotsCount !== undefined ? Math.max(0, asNumber(m.activeSpotsCount)) : undefined,
+      radasCreated: m.radasCreated !== undefined ? Math.max(0, asNumber(m.radasCreated)) : undefined,
+      outingsCreated: m.outingsCreated !== undefined ? Math.max(0, asNumber(m.outingsCreated)) : undefined,
+      referralsCount: m.referralsCount !== undefined ? Math.max(0, asNumber(m.referralsCount)) : undefined,
+      trafficSourcesNote: typeof m.trafficSourcesNote === 'string' ? m.trafficSourcesNote : undefined,
       notes: asString(m.notes),
       createdAt: asString(m.createdAt, new Date().toISOString()),
     }))
@@ -689,14 +788,18 @@ function sanitizeExpenses(raw: unknown): ExpenseEntry[] {
 function sanitizeExperiments(raw: unknown, fallback: GrowthExperiment[]): GrowthExperiment[] {
   if (!Array.isArray(raw)) return fallback;
   return raw.filter(isObject).map((e, idx) => {
-    const status = asString(e.status, 'Planned');
+    const status = asString(e.status, 'Not started');
     return {
       id: asString(e.id, `gexp_${idx}`),
       title: asString(e.title, 'Experiment'),
       channel: asString(e.channel),
+      audience: asString(e.audience),
+      implementation: asString(e.implementation),
       hypothesis: asString(e.hypothesis),
       metricToWatch: asString(e.metricToWatch),
-      status: (['Planned', 'Running', 'Completed', 'Paused'].includes(status) ? status : 'Planned') as GrowthExperiment['status'],
+      status: (['Not started', 'Planned', 'Running', 'Completed', 'Paused'].includes(status)
+        ? status
+        : 'Not started') as GrowthExperiment['status'],
       campaignId: asString(e.campaignId),
       outcome: asString(e.outcome),
       startDate: asString(e.startDate),
@@ -753,15 +856,77 @@ function sanitizeLinks(raw: unknown, fallback: ImportantLink[]): ImportantLink[]
 
 function sanitizeReviews(raw: unknown): PeriodicReview[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(isObject).map((r, idx) => ({
-    id: asString(r.id, `revw_${idx}`),
-    periodType: (asString(r.periodType) === 'Monthly' ? 'Monthly' : 'Weekly') as PeriodicReview['periodType'],
-    periodLabel: asString(r.periodLabel, 'Review'),
-    wins: asString(r.wins),
-    blockers: asString(r.blockers),
-    nextPriorities: asString(r.nextPriorities),
-    createdAt: asString(r.createdAt, new Date().toISOString()),
-  }));
+  return raw.filter(isObject).map((r, idx) => {
+    const checklist: Record<string, string> | undefined = isObject(r.checklist)
+      ? Object.fromEntries(Object.entries(r.checklist).filter(([, v]) => typeof v === 'string')) as Record<string, string>
+      : undefined;
+    return {
+      id: asString(r.id, `revw_${idx}`),
+      periodType: (asString(r.periodType) === 'Monthly' ? 'Monthly' : 'Weekly') as PeriodicReview['periodType'],
+      periodLabel: asString(r.periodLabel, 'Review'),
+      wins: asString(r.wins),
+      blockers: asString(r.blockers),
+      nextPriorities: asString(r.nextPriorities),
+      checklist,
+      createdAt: asString(r.createdAt, new Date().toISOString()),
+    };
+  });
+}
+
+function sanitizeChannelPlans(raw: unknown, fallback: ChannelPlan[]): ChannelPlan[] {
+  if (!Array.isArray(raw) || raw.length === 0) return fallback;
+  const parsed = raw.filter(isObject).map((cp, idx) => {
+    const plat = asString(cp.platform, 'Instagram');
+    const st = asString(cp.status, 'Planned');
+    const checklist = Array.isArray(cp.manualChecklist)
+      ? cp.manualChecklist
+          .filter(isObject)
+          .map((item, cIdx) => ({
+            id: asString(item.id, `cc_${idx}_${cIdx}`),
+            label: asString(item.label),
+            done: Boolean(item.done),
+          }))
+          .filter((item) => item.label.trim().length > 0)
+      : [];
+    return {
+      id: asString(cp.id, `chn_${idx}`),
+      platform: (VALID_PLATFORMS.has(plat) ? plat : 'Instagram') as ChannelPlan['platform'],
+      status: (['Active', 'Launching', 'Planned'].includes(st) ? st : 'Planned') as ChannelPlan['status'],
+      profileUrl: asString(cp.profileUrl),
+      cadence: asString(cp.cadence),
+      primaryContent: asString(cp.primaryContent),
+      distributionWorkflow: asString(cp.distributionWorkflow),
+      ctaPattern: asString(cp.ctaPattern),
+      manualChecklist: checklist,
+      notes: asString(cp.notes),
+      updatedAt: asString(cp.updatedAt, new Date().toISOString()),
+    };
+  });
+  return mergeMissingById(parsed, fallback, (c) => c.platform);
+}
+
+function sanitizeFounderRoutine(raw: unknown, fallback?: FounderRoutine): FounderRoutine | undefined {
+  if (!isObject(raw)) return fallback;
+  const sanitizeList = (arr: unknown, defList: { id: string; label: string; done: boolean }[]) =>
+    Array.isArray(arr) && arr.length > 0
+      ? arr
+          .filter(isObject)
+          .map((i, idx) => ({ id: asString(i.id, `chk_${idx}`), label: asString(i.label), done: Boolean(i.done) }))
+          .filter((i) => i.label.trim().length > 0)
+      : defList;
+
+  const priorities = asStringArray(raw.topThreePriorities, fallback?.topThreePriorities ?? ['', '', '']);
+  while (priorities.length < 3) priorities.push('');
+
+  return {
+    todayDate: asString(raw.todayDate, fallback?.todayDate ?? '2026-12-17'),
+    topThreePriorities: priorities.slice(0, 3),
+    quickBlockers: asString(raw.quickBlockers, fallback?.quickBlockers ?? ''),
+    dailyNotes: asString(raw.dailyNotes, fallback?.dailyNotes ?? ''),
+    weeklyChecklist: sanitizeList(raw.weeklyChecklist, fallback?.weeklyChecklist ?? []),
+    monthlyChecklist: sanitizeList(raw.monthlyChecklist, fallback?.monthlyChecklist ?? []),
+    updatedAt: asString(raw.updatedAt, new Date().toISOString()),
+  };
 }
 
 function sanitizeNotes(raw: unknown): FounderNote[] {
@@ -823,42 +988,33 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
   let campaigns = Array.isArray(raw.campaigns) ? sanitizeCampaigns(raw.campaigns) : starter.campaigns;
   let projects = Array.isArray(raw.projects) ? sanitizeProjects(raw.projects) : starter.projects;
   let tasks = Array.isArray(raw.tasks) ? sanitizeTasks(raw.tasks) : starter.tasks;
+  let partnerships = Array.isArray(raw.partnerships) ? sanitizePartnerships(raw.partnerships) : starter.partnerships;
+  let experiments = sanitizeExperiments(raw.experiments, starter.experiments);
+  let productFeatures = sanitizeFeatures(raw.productFeatures, starter.productFeatures);
+  let strategy = sanitizeStrategy(raw.strategy, starter.strategy);
 
-  // Non-destructive v1 -> v2 seed enrichment (never deletes or overwrites user items)
-  if (prevVersion < 2) {
-    const existingCampaignIds = new Set(campaigns.map((c) => c.id));
-    const existingCampaignNames = new Set(campaigns.map((c) => c.name.trim().toLowerCase()));
-    const missingSignature = starter.campaigns.filter(
-      (c) => !existingCampaignIds.has(c.id) && !existingCampaignNames.has(c.name.trim().toLowerCase())
-    );
-    if (missingSignature.length > 0) {
-      campaigns = [...campaigns, ...missingSignature];
-    }
+  // Non-destructive v1/v2/v3 -> v4 additive upgrade (preserves all user records & edits)
+  if (prevVersion < 4) {
+    campaigns = mergeMissingById(campaigns, starter.campaigns, (c) => c.name);
+    projects = mergeMissingById(projects, starter.projects, (p) => p.name);
+    partnerships = mergeMissingById(partnerships, starter.partnerships, (p) => p.organization);
+    experiments = mergeMissingById(experiments, starter.experiments, (e) => e.title);
+    productFeatures = mergeMissingById(productFeatures, starter.productFeatures, (f) => f.name);
 
-    const existingContentIds = new Set(content.map((c) => c.id));
-    const existingTitles = new Set(content.map((c) => c.title.trim().toLowerCase()));
-    const missingIdeas = starter.content.filter(
-      (c) => !existingContentIds.has(c.id) && !existingTitles.has(c.title.trim().toLowerCase())
-    );
-    if (missingIdeas.length > 0) {
-      content = [...content, ...missingIdeas];
-    }
-  }
-
-  // Non-destructive v1/v2 -> v3 seed enrichment
-  if (prevVersion < 3) {
-    const existingContentIds = new Set(content.map((c) => c.id));
-    const existingTitles = new Set(content.map((c) => c.title.trim().toLowerCase()));
-    const missingV3Ideas = starter.content.filter(
-      (c) => !existingContentIds.has(c.id) && !existingTitles.has(c.title.trim().toLowerCase())
-    );
-    if (missingV3Ideas.length > 0) {
-      content = [...content, ...missingV3Ideas];
-    }
-
-    if (projects.length === 0 && starter.projects.length > 0) {
-      projects = starter.projects;
-    }
+    // Enrich existing cnt_01..cnt_32 with show/audience/destination if still General/blank, then append missing v4 content
+    content = content.map((item) => {
+      const enrich = CONTENT_ENRICHMENT[item.id];
+      if (!enrich) return item;
+      return {
+        ...item,
+        show: !item.show || item.show === 'General' ? enrich.show : item.show,
+        targetAudience: item.targetAudience || enrich.targetAudience,
+        productDestination: item.productDestination || enrich.productDestination,
+        productionRequirements: item.productionRequirements || enrich.productionRequirements,
+      };
+    });
+    content = mergeMissingById(content, starter.content, (c) => c.title);
+    tasks = mergeMissingById(tasks, starter.tasks, (t) => t.title);
 
     // Auto-link legacy tasks whose project string matches a project name when projectId is blank
     const projByName = new Map(projects.map((p) => [p.name.trim().toLowerCase(), p.id]));
@@ -867,12 +1023,24 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
       const matchedId = projByName.get(t.project.trim().toLowerCase());
       return matchedId ? { ...t, projectId: matchedId } : t;
     });
+
+    // Upgrade untouched old 6-pillar list to the 10 Operating Model Pillars (A–J) & add missing OKRs
+    const isOldDefaultPillars =
+      strategy.pillars.length === 6 && strategy.pillars.every((p) => /^pil_[1-6]$/.test(p.id));
+    strategy = {
+      ...strategy,
+      pillars: isOldDefaultPillars ? starter.strategy.pillars : strategy.pillars,
+      objectives: mergeMissingById(strategy.objectives ?? [], starter.strategy.objectives ?? [], (o) => o.objective),
+    };
   }
 
   content = ensureUniqueIds(content, (c) => c.title);
   campaigns = ensureUniqueIds(campaigns, (c) => c.name);
   projects = ensureUniqueIds(projects, (p) => p.name);
   tasks = ensureUniqueIds(tasks, (t) => t.title);
+  partnerships = ensureUniqueIds(partnerships, (p) => p.organization);
+  experiments = ensureUniqueIds(experiments, (e) => e.title);
+  productFeatures = ensureUniqueIds(productFeatures, (f) => f.name);
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -880,28 +1048,27 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     brand: sanitizeBrand(raw.brand, starter.brand),
     targets: sanitizeTargets(raw.targets, starter.targets),
     targets90d: sanitizeTargets90d(raw.targets90d, starter.targets90d),
-    strategy: sanitizeStrategy(raw.strategy, starter.strategy),
+    strategy,
     projects,
     content,
     campaigns,
     tasks,
-    partnerships: ensureUniqueIds(
-      Array.isArray(raw.partnerships) ? sanitizePartnerships(raw.partnerships) : starter.partnerships,
-      (p) => p.organization
-    ),
+    partnerships,
     metrics: ensureUniqueIds(sanitizeMetrics(raw.metrics, starter.metrics), (m) => m.date),
-    productFeatures: ensureUniqueIds(sanitizeFeatures(raw.productFeatures, starter.productFeatures), (f) => f.name),
+    productFeatures,
     productBugs: ensureUniqueIds(sanitizeBugs(raw.productBugs), (b) => b.title),
     userFeedback: ensureUniqueIds(sanitizeFeedback(raw.userFeedback), (f) => f.summary),
     productReleases: ensureUniqueIds(sanitizeReleases(raw.productReleases, starter.productReleases), (r) => `${r.version}:${r.title}`),
     revenueStreams: ensureUniqueIds(sanitizeRevenue(raw.revenueStreams, starter.revenueStreams), (r) => r.name),
     expenses: ensureUniqueIds(sanitizeExpenses(raw.expenses), (e) => `${e.date}:${e.label}`),
-    experiments: ensureUniqueIds(sanitizeExperiments(raw.experiments, starter.experiments), (e) => e.title),
+    experiments,
     referrals: ensureUniqueIds(sanitizeReferrals(raw.referrals, starter.referrals), (r) => r.name),
     decisions: ensureUniqueIds(sanitizeDecisions(raw.decisions, starter.decisions), (d) => d.title),
     links: ensureUniqueIds(sanitizeLinks(raw.links, starter.links), (l) => l.label),
     reviews: ensureUniqueIds(sanitizeReviews(raw.reviews), (r) => r.periodLabel),
     notes: ensureUniqueIds(Array.isArray(raw.notes) ? sanitizeNotes(raw.notes) : starter.notes, (n) => n.title),
+    channelPlans: sanitizeChannelPlans(raw.channelPlans, starter.channelPlans ?? []),
+    founderRoutine: sanitizeFounderRoutine(raw.founderRoutine, starter.founderRoutine),
     activity: ensureUniqueIds(Array.isArray(raw.activity) ? sanitizeActivity(raw.activity) : starter.activity),
   };
 }

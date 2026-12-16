@@ -80,11 +80,13 @@ export function StrategyPage() {
   // Objective (OKR) Modal
   const [objModal, setObjModal] = useState<{ open: boolean; editing: StrategicObjective | null }>({ open: false, editing: null });
   const [objTitle, setObjTitle] = useState('');
+  const [objTimeframe, setObjTimeframe] = useState('');
+  const [objBaseline, setObjBaseline] = useState('');
   const [objTarget, setObjTarget] = useState('');
   const [objProgress, setObjProgress] = useState('0');
   const [objOwner, setObjOwner] = useState('Founder');
   const [objDeadline, setObjDeadline] = useState('');
-  const [objStatus, setObjStatus] = useState<StrategicObjective['status']>('On track');
+  const [objStatus, setObjStatus] = useState<StrategicObjective['status']>('Not started');
   const [objKeyResults, setObjKeyResults] = useState('');
   const [objProjectIds, setObjProjectIds] = useState<string[]>([]);
   const [objCampaignIds, setObjCampaignIds] = useState<string[]>([]);
@@ -241,11 +243,13 @@ export function StrategyPage() {
   // Objectives (OKRs)
   const openObjectiveEdit = (obj: StrategicObjective | null) => {
     setObjTitle(obj?.objective ?? '');
+    setObjTimeframe(obj?.timeframe ?? '');
+    setObjBaseline(obj?.baseline ?? '');
     setObjTarget(obj?.target ?? '');
     setObjProgress(String(obj?.progress ?? 0));
     setObjOwner(obj?.owner ?? 'Founder');
     setObjDeadline(obj?.deadline ?? '');
-    setObjStatus(obj?.status ?? 'On track');
+    setObjStatus(obj?.status ?? 'Not started');
     setObjKeyResults((obj?.keyResults ?? []).join('\n'));
     setObjProjectIds(obj?.projectIds ?? []);
     setObjCampaignIds(obj?.campaignIds ?? []);
@@ -260,6 +264,8 @@ export function StrategyPage() {
     const progress = Math.max(0, Math.min(100, Number(objProgress) || 0));
     const payload: Omit<StrategicObjective, 'id'> = {
       objective: objTitle.trim(),
+      timeframe: objTimeframe.trim(),
+      baseline: objBaseline.trim(),
       target: objTarget.trim(),
       progress,
       owner: objOwner.trim() || 'Founder',
@@ -724,17 +730,23 @@ export function StrategyPage() {
                           <StatusText
                             label={obj.status}
                             tone={
-                              obj.status === 'Achieved'
+                              obj.status === 'Achieved' || obj.status === 'Completed'
                                 ? 'positive'
-                                : obj.status === 'On track'
+                                : obj.status === 'On track' || obj.status === 'In progress'
                                   ? 'accent'
-                                  : obj.status === 'At risk'
+                                  : obj.status === 'At risk' || obj.status === 'Blocked'
                                     ? 'danger'
                                     : 'neutral'
                             }
                           />
                           <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
                           <span className="text-[#6A707C]">{obj.owner}</span>
+                          {obj.timeframe && (
+                            <>
+                              <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
+                              <span className="text-[#6A707C]">{obj.timeframe}</span>
+                            </>
+                          )}
                           {obj.deadline && (
                             <>
                               <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
@@ -765,9 +777,14 @@ export function StrategyPage() {
                     </div>
                   </div>
 
-                  {obj.target && (
-                    <div className="text-xs text-[#3E434E] bg-[#F5F6FA] px-3 py-2 rounded-lg">
-                      <strong className="text-[#111318]">Target:</strong> {obj.target}
+                  {(obj.baseline || obj.target) && (
+                    <div className="text-xs text-[#3E434E] bg-[#F5F6FA] px-3 py-2 rounded-lg space-y-1">
+                      {obj.baseline && (
+                        <div><strong className="text-[#111318]">Baseline:</strong> {obj.baseline}</div>
+                      )}
+                      {obj.target && (
+                        <div><strong className="text-[#111318]">Target:</strong> {obj.target}</div>
+                      )}
                     </div>
                   )}
 
@@ -905,7 +922,10 @@ export function StrategyPage() {
       {/* Core Pillars */}
       {tab === 'pillars' && (
         <section className="space-y-3">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-[#6A707C]">
+              Radaa&apos;s {strategy.pillars.length} Strategic Operating Model Pillars governing brand, supply, product, and execution.
+            </p>
             <SecondaryButton onClick={() => openPillarEdit(null)}>
               <Plus className="w-4 h-4" />
               Add pillar
@@ -1152,12 +1172,29 @@ export function StrategyPage() {
         <form id="obj-form" onSubmit={saveObjective} className="space-y-4">
           <div><FieldLabel htmlFor="o-title" required>Objective</FieldLabel><input id="o-title" value={objTitle} onChange={(e) => setObjTitle(e.target.value)} className={inputClass} required /></div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div><FieldLabel htmlFor="o-st">Status</FieldLabel><select id="o-st" value={objStatus} onChange={(e) => setObjStatus(e.target.value as StrategicObjective['status'])} className={inputClass}><option value="On track">On track</option><option value="At risk">At risk</option><option value="Planned">Planned</option><option value="Achieved">Achieved</option></select></div>
+            <div>
+              <FieldLabel htmlFor="o-st">Status</FieldLabel>
+              <select id="o-st" value={objStatus} onChange={(e) => setObjStatus(e.target.value as StrategicObjective['status'])} className={inputClass}>
+                <option value="Not started">Not started</option>
+                <option value="In progress">In progress</option>
+                <option value="Blocked">Blocked</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+                <option value="On track">On track</option>
+                <option value="At risk">At risk</option>
+                <option value="Planned">Planned</option>
+                <option value="Achieved">Achieved</option>
+              </select>
+            </div>
             <div><FieldLabel htmlFor="o-prog">Progress %</FieldLabel><input id="o-prog" type="number" min="0" max="100" value={objProgress} onChange={(e) => setObjProgress(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="o-own">Owner</FieldLabel><input id="o-own" value={objOwner} onChange={(e) => setObjOwner(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="o-dl">Deadline</FieldLabel><input id="o-dl" type="date" value={objDeadline} onChange={(e) => setObjDeadline(e.target.value)} className={inputClass} /></div>
           </div>
-          <div><FieldLabel htmlFor="o-tgt">Summary target</FieldLabel><input id="o-tgt" value={objTarget} onChange={(e) => setObjTarget(e.target.value)} className={inputClass} placeholder="e.g. 1,000 users · 300+ MAU" /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><FieldLabel htmlFor="o-tf">Timeframe</FieldLabel><input id="o-tf" value={objTimeframe} onChange={(e) => setObjTimeframe(e.target.value)} className={inputClass} placeholder="e.g. 17–30 Dec 2026 (14-Day Sprint)" /></div>
+            <div><FieldLabel htmlFor="o-base">Baseline</FieldLabel><input id="o-base" value={objBaseline} onChange={(e) => setObjBaseline(e.target.value)} className={inputClass} placeholder="e.g. IG 4 · TikTok 17 · X 0 · Reg 11" /></div>
+          </div>
+          <div><FieldLabel htmlFor="o-tgt">Summary target</FieldLabel><input id="o-tgt" value={objTarget} onChange={(e) => setObjTarget(e.target.value)} className={inputClass} placeholder="e.g. 50+ registrations · 100 IG · 200 TikTok" /></div>
           <div><FieldLabel htmlFor="o-kr">Key results (one per line)</FieldLabel><textarea id="o-kr" value={objKeyResults} onChange={(e) => setObjKeyResults(e.target.value)} className={textareaClass} /></div>
           {state.projects.length > 0 && (
             <div>

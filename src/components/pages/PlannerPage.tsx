@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Filter, Plus, Search } from 'lucide-react';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Filter, Flag, Handshake, Plus, Search } from 'lucide-react';
+import { NAIROBI_WEEKLY_RHYTHM } from '../../data/executionSeeds';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { ContentItem, ContentStatus, Platform } from '../../types/growth';
-import { formatFullDate, formatShortDate, getCalendarCells, getTodayISO } from '../../utils/dates';
+import { formatFullDate, formatShortDate, getCalendarCells, getNairobiWeekdayIndex, getTodayISO } from '../../utils/dates';
 import { Modal } from '../ui/Modal';
 import {
   contentStatusTone,
@@ -15,7 +16,8 @@ import {
 } from '../ui/Primitives';
 
 type PlannerView = 'Day' | 'Month' | 'All';
-const PLATFORMS: Array<'All' | Platform> = ['All', 'Instagram', 'TikTok', 'X', 'WhatsApp', 'Other'];
+type CalendarCategory = 'All' | 'Content' | 'Tasks' | 'Follow-ups' | 'Milestones';
+const PLATFORMS: Array<'All' | Platform> = ['All', 'Instagram', 'TikTok', 'Facebook', 'WhatsApp', 'YouTube', 'X', 'Google Search', 'Other'];
 const STATUS_BUTTONS: ContentStatus[] = ['Idea', 'Draft', 'Ready', 'Scheduled', 'Published'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -45,9 +47,10 @@ function statusBtnClass(status: ContentStatus, active: boolean): string {
 }
 
 export function PlannerPage() {
-  const { state, updateContent, updateContentStatus, addContent } = useGrowth();
+  const { state, updateContent, updateContentStatus, addContent, toggleTaskComplete, toggleProjectMilestone } = useGrowth();
 
   const [view, setView] = useState<PlannerView>('Day');
+  const [categoryFilter, setCategoryFilter] = useState<CalendarCategory>('All');
   const [platformFilter, setPlatformFilter] = useState<'All' | Platform>('All');
   const [showFilterBar, setShowFilterBar] = useState(false);
   const [search, setSearch] = useState('');
@@ -68,7 +71,7 @@ export function PlannerPage() {
     const q = search.trim().toLowerCase();
     return state.content.filter((c) => {
       if (platformFilter !== 'All' && c.platform !== platformFilter) return false;
-      if (q && !`${c.title} ${c.platform} ${c.format}`.toLowerCase().includes(q)) return false;
+      if (q && !`${c.title} ${c.platform} ${c.format} ${c.show || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [state.content, platformFilter, search]);
@@ -85,10 +88,62 @@ export function PlannerPage() {
     return map;
   }, [filteredContent]);
 
+  const tasksByDateMap = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const map = new Map<string, typeof state.tasks>();
+    state.tasks.forEach((task) => {
+      if (!task.dueDate || task.status === 'Cancelled') return;
+      if (q && !`${task.title} ${task.project} ${task.department || ''}`.toLowerCase().includes(q)) return;
+      const list = map.get(task.dueDate) ?? [];
+      list.push(task);
+      map.set(task.dueDate, list);
+    });
+    return map;
+  }, [state.tasks, search]);
+
+  const followUpsByDateMap = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const map = new Map<string, typeof state.partnerships>();
+    state.partnerships.forEach((p) => {
+      if (!p.nextFollowUp || p.stage === 'Archived' || p.stage === 'Declined') return;
+      if (q && !`${p.organization} ${p.category} ${p.opportunity}`.toLowerCase().includes(q)) return;
+      const list = map.get(p.nextFollowUp) ?? [];
+      list.push(p);
+      map.set(p.nextFollowUp, list);
+    });
+    return map;
+  }, [state.partnerships, search]);
+
+  const milestonesByDateMap = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const map = new Map<string, Array<{ projectId: string; projectName: string; milestoneId: string; title: string; dueDate: string; done: boolean }>>();
+    state.projects.forEach((proj) => {
+      if (proj.archived) return;
+      proj.milestones.forEach((ms) => {
+        if (!ms.dueDate) return;
+        if (q && !`${ms.title} ${proj.name}`.toLowerCase().includes(q)) return;
+        const list = map.get(ms.dueDate) ?? [];
+        list.push({ projectId: proj.id, projectName: proj.name, milestoneId: ms.id, title: ms.title, dueDate: ms.dueDate, done: ms.done });
+        map.set(ms.dueDate, list);
+      });
+    });
+    return map;
+  }, [state.projects, search]);
+
+  const getCountForDate = (iso: string) => {
+    let total = 0;
+    if (categoryFilter === 'All' || categoryFilter === 'Content') total += (byDateMap.get(iso) ?? []).length;
+    if (categoryFilter === 'All' || categoryFilter === 'Tasks') total += (tasksByDateMap.get(iso) ?? []).length;
+    if (categoryFilter === 'All' || categoryFilter === 'Follow-ups') total += (followUpsByDateMap.get(iso) ?? []).length;
+    if (categoryFilter === 'All' || categoryFilter === 'Milestones') total += (milestonesByDateMap.get(iso) ?? []).length;
+    return total;
+  };
+
   const calendarCells = useMemo(() => getCalendarCells(cursorYear, cursorMonth), [cursorYear, cursorMonth]);
   const weekDays = useMemo(() => getWeekStrip(selectedDay), [selectedDay]);
   const monthLabel = new Date(cursorYear, cursorMonth, 1).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
   const todayIso = getTodayISO();
+  const activeRhythm = NAIROBI_WEEKLY_RHYTHM[getNairobiWeekdayIndex(selectedDay)] ?? NAIROBI_WEEKLY_RHYTHM[0];
 
   const shiftMonth = (delta: number) => {
     const next = new Date(cursorYear, cursorMonth + delta, 1);
@@ -98,7 +153,11 @@ export function PlannerPage() {
     setSelectedDay(dayStr);
   };
 
-  const selectedDayItems = byDateMap.get(selectedDay) ?? [];
+  const selectedDayItems = categoryFilter === 'All' || categoryFilter === 'Content' ? (byDateMap.get(selectedDay) ?? []) : [];
+  const selectedDayTasks = categoryFilter === 'All' || categoryFilter === 'Tasks' ? (tasksByDateMap.get(selectedDay) ?? []) : [];
+  const selectedDayFollowUps = categoryFilter === 'All' || categoryFilter === 'Follow-ups' ? (followUpsByDateMap.get(selectedDay) ?? []) : [];
+  const selectedDayMilestones = categoryFilter === 'All' || categoryFilter === 'Milestones' ? (milestonesByDateMap.get(selectedDay) ?? []) : [];
+
   const unscheduledItems = useMemo(
     () => filteredContent.filter((c) => !c.plannedDate && c.status !== 'Published'),
     [filteredContent]
@@ -111,17 +170,20 @@ export function PlannerPage() {
     ready: filteredContent.filter((c) => c.status === 'Ready').length,
     scheduled: filteredContent.filter((c) => c.status === 'Scheduled').length,
     published: filteredContent.filter((c) => c.status === 'Published').length,
-    onDay: selectedDayItems.length,
+    onDay: selectedDayItems.length + selectedDayTasks.length + selectedDayFollowUps.length + selectedDayMilestones.length,
     unsched: unscheduledItems.length,
-  }), [filteredContent, selectedDayItems.length, unscheduledItems.length]);
+  }), [filteredContent, selectedDayItems.length, selectedDayTasks.length, selectedDayFollowUps.length, selectedDayMilestones.length, unscheduledItems.length]);
 
   const listToRender = useMemo(() => {
     if (view === 'All') {
       return [...filteredContent].sort((a, b) => (a.plannedDate || '9999').localeCompare(b.plannedDate || '9999'));
     }
     if (selectedDayItems.length > 0) return selectedDayItems;
-    return unscheduledItems.slice(0, 8);
-  }, [view, filteredContent, selectedDayItems, unscheduledItems]);
+    if (selectedDayTasks.length === 0 && selectedDayFollowUps.length === 0 && selectedDayMilestones.length === 0) {
+      return categoryFilter === 'All' || categoryFilter === 'Content' ? unscheduledItems.slice(0, 8) : [];
+    }
+    return [];
+  }, [view, filteredContent, selectedDayItems, selectedDayTasks.length, selectedDayFollowUps.length, selectedDayMilestones.length, unscheduledItems, categoryFilter]);
 
   const openScheduleNew = (dateIso: string) => {
     setEditingItem(null);
@@ -249,7 +311,7 @@ export function PlannerPage() {
         <div className="grid grid-cols-7 gap-1">
           {weekDays.map((wd) => {
             const active = wd.iso === selectedDay;
-            const count = (byDateMap.get(wd.iso) ?? []).length;
+            const count = getCountForDate(wd.iso);
             return (
               <button
                 key={wd.iso}
@@ -273,6 +335,34 @@ export function PlannerPage() {
               </button>
             );
           })}
+        </div>
+
+        {/* Mon-Sun Nairobi Publishing Rhythm Focus */}
+        <div className="rounded-xl bg-[#F5F6FA] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
+          <div className="min-w-0">
+            <span className="font-bold text-[var(--brand-accent)]">{activeRhythm.dayName} Rhythm (EAT):</span>{' '}
+            <span className="font-semibold text-[#111318]">{activeRhythm.theme}</span>
+            <span className="text-[#6A707C]"> — {activeRhythm.focus}</span>
+          </div>
+          <span className="text-[11px] font-semibold text-[#3E434E] shrink-0">{activeRhythm.platforms}</span>
+        </div>
+
+        {/* Unified Calendar Layer Filter */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {(['All', 'Content', 'Tasks', 'Follow-ups', 'Milestones'] as CalendarCategory[]).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`h-8 px-3 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                categoryFilter === cat
+                  ? 'bg-[#111318] text-white'
+                  : 'bg-[#F5F6FA] text-[#3E434E] hover:bg-[#ECEEF2]'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
         </div>
       </section>
 
@@ -326,7 +416,11 @@ export function PlannerPage() {
           </div>
           <div className="grid grid-cols-7">
             {calendarCells.map((cell) => {
-              const items = byDateMap.get(cell.iso) ?? [];
+              const items = categoryFilter === 'All' || categoryFilter === 'Content' ? (byDateMap.get(cell.iso) ?? []) : [];
+              const dayTasks = categoryFilter === 'All' || categoryFilter === 'Tasks' ? (tasksByDateMap.get(cell.iso) ?? []) : [];
+              const dayFollows = categoryFilter === 'All' || categoryFilter === 'Follow-ups' ? (followUpsByDateMap.get(cell.iso) ?? []) : [];
+              const dayMs = categoryFilter === 'All' || categoryFilter === 'Milestones' ? (milestonesByDateMap.get(cell.iso) ?? []) : [];
+              const totalCount = items.length + dayTasks.length + dayFollows.length + dayMs.length;
               const isSelected = cell.iso === selectedDay;
               const isToday = cell.iso === todayIso;
               return (
@@ -355,11 +449,16 @@ export function PlannerPage() {
                         {item.title}
                       </span>
                     ))}
-                    {items.length > 2 && <span className="text-[10px] text-[#6A707C] px-1">+{items.length - 2}</span>}
+                    {dayTasks.slice(0, Math.max(0, 2 - items.length)).map((t) => (
+                      <span key={t.id} className="block truncate text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB]">
+                        Task: {t.title}
+                      </span>
+                    ))}
+                    {totalCount > 2 && <span className="text-[10px] text-[#6A707C] px-1">+{totalCount - 2}</span>}
                   </div>
-                  {items.length > 0 && (
+                  {totalCount > 0 && (
                     <span className="sm:hidden mt-auto text-[10px] font-bold text-[var(--brand-accent)] tabular-nums">
-                      {items.length}
+                      {totalCount}
                     </span>
                   )}
                 </button>
@@ -367,88 +466,160 @@ export function PlannerPage() {
             })}
           </div>
         </section>
-      ) : listToRender.length === 0 ? (
+      ) : listToRender.length === 0 && selectedDayTasks.length === 0 && selectedDayFollowUps.length === 0 && selectedDayMilestones.length === 0 ? (
         <EmptyState
-          title="No content scheduled yet"
-          description="Tap Schedule to assign a post to this date."
+          title="Nothing scheduled for this filter"
+          description="Tap Schedule to assign a post to this date, or switch filter chips above."
           action={<PrimaryButton onClick={() => openScheduleNew(selectedDay)}>Schedule Post</PrimaryButton>}
         />
       ) : (
-        <section className="surface-card overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#ECEEF2] flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#111318]">
-                {view === 'All'
-                  ? 'All Content Schedule'
-                  : selectedDayItems.length > 0
-                    ? formatFullDate(selectedDay)
-                    : 'Ready to Schedule from Library'}
-              </h3>
-              <p className="text-[11px] text-[#6A707C] mt-0.5">
-                Tap a status button below any item to update it instantly
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowFilterBar(true)}
-              aria-label="Filter list"
-              className="w-8 h-8 rounded-lg border border-[#E6E8EE] flex items-center justify-center text-[#6A707C] cursor-pointer"
-            >
-              <Filter className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        <div className="space-y-4">
+          {/* Tasks, Partner Follow-ups & Project Milestones Due on Selected Day */}
+          {view !== 'All' && (selectedDayTasks.length > 0 || selectedDayFollowUps.length > 0 || selectedDayMilestones.length > 0) && (
+            <section className="surface-card overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#ECEEF2]">
+                <h3 className="text-sm font-bold text-[#111318]">Execution Due · {formatFullDate(selectedDay)}</h3>
+                <p className="text-[11px] text-[#6A707C] mt-0.5">Tasks, partner follow-ups &amp; milestones scheduled for this day</p>
+              </div>
+              <div className="divide-y divide-[#ECEEF2]">
+                {selectedDayTasks.map((task) => (
+                  <div key={task.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleTaskComplete(task.id)}
+                        aria-label={`Toggle "${task.title}"`}
+                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer ${
+                          task.status === 'Completed' ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#CFD4DD] bg-white'
+                        }`}
+                      >
+                        {task.status === 'Completed' && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                      <div className="min-w-0">
+                        <div className={`text-sm font-semibold ${task.status === 'Completed' ? 'line-through text-[#6A707C]' : 'text-[#111318]'}`}>{task.title}</div>
+                        <div className="text-[11px] text-[#6A707C]">{task.department || task.project || 'Task'} · {task.priority}</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] shrink-0">
+                      {task.status}
+                    </span>
+                  </div>
+                ))}
+                {selectedDayFollowUps.map((p) => (
+                  <div key={p.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Handshake className="w-4 h-4 text-[var(--brand-accent)] mt-0.5 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#111318]">Follow up: {p.organization}</div>
+                        <div className="text-[11px] text-[#6A707C]">{p.category} · {p.stage}</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#FFF3EC] text-[#C74300] shrink-0">CRM</span>
+                  </div>
+                ))}
+                {selectedDayMilestones.map((ms) => (
+                  <div key={ms.milestoneId} className="px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleProjectMilestone(ms.projectId, ms.milestoneId)}
+                        aria-label={`Toggle milestone "${ms.title}"`}
+                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer ${
+                          ms.done ? 'bg-[#16A34A] border-[#16A34A] text-white' : 'border-[#CFD4DD] bg-white'
+                        }`}
+                      >
+                        {ms.done && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                      <div className="min-w-0">
+                        <div className={`text-sm font-semibold ${ms.done ? 'line-through text-[#6A707C]' : 'text-[#111318]'}`}>{ms.title}</div>
+                        <div className="text-[11px] text-[#6A707C]">Project milestone · {ms.projectName}</div>
+                      </div>
+                    </div>
+                    <Flag className="w-3.5 h-3.5 text-[#7C3AED] shrink-0" />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
-          <div className="divide-y divide-[#ECEEF2]">
-            {listToRender.map((item) => (
-              <div key={item.id} className="p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-bold text-[#111318] leading-snug">{item.title}</div>
-                    <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-0.5 text-xs">
-                      <span className="font-semibold text-[var(--brand-accent)]">
-                        {item.platform} · {item.format}
-                      </span>
-                      <span className="text-[#6A707C] inline-flex items-center gap-1">
-                        <CalendarDays className="w-3 h-3" />
-                        {item.plannedDate ? formatShortDate(item.plannedDate) : 'Unscheduled'}
-                      </span>
+          {listToRender.length > 0 && (
+            <section className="surface-card overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#ECEEF2] flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-[#111318]">
+                    {view === 'All'
+                      ? 'All Content Schedule'
+                      : selectedDayItems.length > 0
+                        ? `Content · ${formatFullDate(selectedDay)}`
+                        : 'Ready to Schedule from Library'}
+                  </h3>
+                  <p className="text-[11px] text-[#6A707C] mt-0.5">
+                    Tap a status button below any item to update it instantly
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowFilterBar(true)}
+                  aria-label="Filter list"
+                  className="w-8 h-8 rounded-lg border border-[#E6E8EE] flex items-center justify-center text-[#6A707C] cursor-pointer"
+                >
+                  <Filter className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="divide-y divide-[#ECEEF2]">
+                {listToRender.map((item) => (
+                  <div key={item.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[15px] font-bold text-[#111318] leading-snug">{item.title}</div>
+                        <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-0.5 text-xs">
+                          <span className="font-semibold text-[var(--brand-accent)]">
+                            {item.platform} · {item.format}{item.show && item.show !== 'General' ? ` · ${item.show}` : ''}
+                          </span>
+                          <span className="text-[#6A707C] inline-flex items-center gap-1">
+                            <CalendarDays className="w-3 h-3" />
+                            {item.plannedDate ? formatShortDate(item.plannedDate) : 'Unscheduled'}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openMoveItem(item)}
+                        className="h-8 px-2.5 rounded-lg border border-[#E6E8EE] bg-[#F8F9FB] text-[11px] font-semibold text-[#111318] shrink-0 cursor-pointer"
+                      >
+                        {item.plannedDate ? 'Move' : 'Set date'}
+                      </button>
+                    </div>
+
+                    {/* Segmented Status Buttons matching Screenshot 3 Mark Attendance rows */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      {STATUS_BUTTONS.map((st) => {
+                        const active = item.status === st;
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => updateContentStatus(item.id, st)}
+                            className={`h-8 px-3 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${statusBtnClass(
+                              st,
+                              active
+                            )}`}
+                          >
+                            {st}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="sr-only">
+                      <StatusText label={item.status} tone={contentStatusTone(item.status)} />
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openMoveItem(item)}
-                    className="h-8 px-2.5 rounded-lg border border-[#E6E8EE] bg-[#F8F9FB] text-[11px] font-semibold text-[#111318] shrink-0 cursor-pointer"
-                  >
-                    {item.plannedDate ? 'Move' : 'Set date'}
-                  </button>
-                </div>
-
-                {/* Segmented Status Buttons matching Screenshot 3 Mark Attendance rows */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  {STATUS_BUTTONS.map((st) => {
-                    const active = item.status === st;
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => updateContentStatus(item.id, st)}
-                        className={`h-8 px-3 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${statusBtnClass(
-                          st,
-                          active
-                        )}`}
-                      >
-                        {st}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="sr-only">
-                  <StatusText label={item.status} tone={contentStatusTone(item.status)} />
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
+            </section>
+          )}
+        </div>
       )}
 
       <Modal

@@ -28,6 +28,17 @@ import {
   textareaClass,
 } from '../ui/Primitives';
 
+const PARTNER_CATEGORIES = [
+  'Event organisers',
+  'Venues',
+  'Restaurants and cafés',
+  'Cinemas',
+  'Creators',
+  'Campus organisations',
+  'Brands',
+  'Activity providers',
+] as const;
+
 const STAGES: PartnerStage[] = [
   'Prospect',
   'Researching',
@@ -53,6 +64,7 @@ export function PartnershipsPage() {
 
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<'All' | 'Active' | PartnerStage>('All');
+  const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Partnership | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Partnership | null>(null);
@@ -61,7 +73,7 @@ export function PartnershipsPage() {
   const [organization, setOrganization] = useState('');
   const [contactPerson, setContactPerson] = useState('');
   const [contactInfo, setContactInfo] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState<string>(PARTNER_CATEGORIES[0]);
   const [opportunity, setOpportunity] = useState('');
   const [proposalStatus, setProposalStatus] = useState('Not sent');
   const [lastContactDate, setLastContactDate] = useState('');
@@ -77,7 +89,7 @@ export function PartnershipsPage() {
     setOrganization('');
     setContactPerson('');
     setContactInfo('');
-    setCategory('');
+    setCategory(PARTNER_CATEGORIES[0]);
     setOpportunity('');
     setProposalStatus('Not sent');
     setLastContactDate('');
@@ -165,13 +177,16 @@ export function PartnershipsPage() {
       } else if (p.stage !== stageFilter) {
         return false;
       }
+      if (categoryFilter !== 'All' && p.category !== categoryFilter) {
+        return false;
+      }
       if (q) {
         const hay = `${p.organization} ${p.contactPerson} ${p.category} ${p.opportunity} ${p.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [state.partnerships, search, stageFilter]);
+  }, [state.partnerships, search, stageFilter, categoryFilter]);
 
   const exportCsv = () => {
     downloadCsv(
@@ -248,28 +263,43 @@ export function PartnershipsPage() {
         </div>
       </section>
 
-      {/* Rounded Search Bar */}
-      <div className="relative">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search brands, venues, contacts..."
-          aria-label="Search partnerships"
-          className="w-full h-11 pl-5 pr-11 rounded-full bg-[#ECEEF2] text-sm text-[#111318] placeholder:text-[#6A707C] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
-        />
-        {search ? (
-          <button
-            type="button"
-            onClick={() => setSearch('')}
-            aria-label="Clear search"
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6A707C] cursor-pointer"
+      {/* Rounded Search Bar + Category Filter */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <div className="relative sm:col-span-8">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search brands, venues, contacts..."
+            aria-label="Search partnerships"
+            className="w-full h-11 pl-5 pr-11 rounded-full bg-[#ECEEF2] text-sm text-[#111318] placeholder:text-[#6A707C] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
+          />
+          {search ? (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6A707C] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : (
+            <Search className="w-4 h-4 text-[#111318] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          )}
+        </div>
+        <div className="sm:col-span-4">
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Filter by partner category"
+            className="w-full h-11 px-4 rounded-full bg-[#ECEEF2] text-xs font-semibold text-[#111318] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
           >
-            <X className="w-4 h-4" />
-          </button>
-        ) : (
-          <Search className="w-4 h-4 text-[#111318] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-        )}
+            <option value="All">All categories (8)</option>
+            {PARTNER_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>{cat}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -369,7 +399,17 @@ export function PartnershipsPage() {
         <form id="prt-form" onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><FieldLabel htmlFor="pr-org" required>Organisation</FieldLabel><input id="pr-org" value={organization} onChange={(e) => setOrganization(e.target.value)} className={inputClass} required /></div>
-            <div><FieldLabel htmlFor="pr-cat">Category</FieldLabel><input id="pr-cat" value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass} /></div>
+            <div>
+              <FieldLabel htmlFor="pr-cat">Category</FieldLabel>
+              <select id="pr-cat" value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
+                {PARTNER_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+                {category && !PARTNER_CATEGORIES.includes(category as (typeof PARTNER_CATEGORIES)[number]) && (
+                  <option value={category}>{category}</option>
+                )}
+              </select>
+            </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><FieldLabel htmlFor="pr-cp">Contact person</FieldLabel><input id="pr-cp" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} className={inputClass} /></div>

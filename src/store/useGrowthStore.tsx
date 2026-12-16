@@ -5,12 +5,14 @@ import type {
   AppState,
   BrandConfig,
   Campaign,
+  ChannelPlan,
   ChannelTargets,
   ContentItem,
   ContentStatus,
   DecisionLogItem,
   ExpenseEntry,
   FounderNote,
+  FounderRoutine,
   GrowthExperiment,
   ImportantLink,
   MetricSnapshot,
@@ -157,6 +159,8 @@ interface GrowthContextValue {
   deleteLink: (id: string) => void;
   addReview: (item: Omit<PeriodicReview, 'id' | 'createdAt'>) => void;
   deleteReview: (id: string) => void;
+  updateChannelPlan: (id: string, patch: Partial<ChannelPlan>) => void;
+  updateFounderRoutine: (patch: Partial<FounderRoutine>) => void;
   // Brand & Settings
   updateBrand: (patch: Partial<BrandConfig>) => void;
   importBackupJson: (text: string) => { ok: boolean; error?: string };
@@ -364,16 +368,21 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         const task: TaskItem = {
           id: makeId('tsk'),
           title: `Produce & publish: ${item.title}`,
-          status: 'Open',
+          description: item.creativeDirection || item.hook,
+          status: 'Not started',
           priority: item.priority,
           dueDate: item.plannedDate || getTodayISO(),
+          owner: 'Founder',
+          estimatedEffort: '45 mins',
+          dependencies: [],
+          completionCriteria: `${item.format} published on ${item.platform} with CTA to ${item.productDestination || 'radaa.app'}.`,
           campaignId: item.campaignId,
           featureId: '',
           contentId: item.id,
           partnerId: '',
           projectId: '',
           department: 'Content',
-          project: 'Content Launch',
+          project: 'Content Production System',
           subtasks: [
             { id: makeId('st'), text: `Prepare creative (${item.format})`, done: false },
             { id: makeId('st'), text: `Write final caption for ${item.platform}`, done: Boolean(item.caption) },
@@ -578,7 +587,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           lastUpdated: now,
           tasks: prev.tasks.map((t) =>
-            t.id === id ? { ...t, status: isDone ? 'Open' : 'Completed', completedAt: isDone ? '' : now, updatedAt: now } : t
+            t.id === id ? { ...t, status: isDone ? 'Not started' : 'Completed', completedAt: isDone ? '' : now, updatedAt: now } : t
           ),
           activity: prependActivity(prev.activity, isDone ? 'Reopened task' : 'Completed task', 'Operations', target.title),
         };
@@ -1077,9 +1086,14 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       const task: TaskItem = {
         id: makeId('tsk'),
         title: note.title,
-        status: 'Open',
+        description: note.body,
+        status: 'Not started',
         priority: 'Medium',
         dueDate: getTodayISO(),
+        owner: 'Founder',
+        estimatedEffort: '30 mins',
+        dependencies: [],
+        completionCriteria: 'Action note resolved and documented.',
         campaignId: '',
         featureId: '',
         contentId: '',
@@ -1209,6 +1223,37 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     showToast('Review deleted.');
   }, [showToast]);
 
+  const updateChannelPlan = useCallback((id: string, patch: Partial<ChannelPlan>) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      lastUpdated: now,
+      channelPlans: (prev.channelPlans ?? []).map((cp) => (cp.id === id ? { ...cp, ...patch, updatedAt: now } : cp)),
+    }));
+    showToast('Channel plan updated.');
+  }, [showToast]);
+
+  const updateFounderRoutine = useCallback((patch: Partial<FounderRoutine>) => {
+    const now = new Date().toISOString();
+    setState((prev) => {
+      const current: FounderRoutine = prev.founderRoutine ?? {
+        todayDate: getTodayISO(),
+        topThreePriorities: ['', '', ''],
+        quickBlockers: '',
+        dailyNotes: '',
+        weeklyChecklist: [],
+        monthlyChecklist: [],
+        updatedAt: now,
+      };
+      return {
+        ...prev,
+        lastUpdated: now,
+        founderRoutine: { ...current, ...patch, updatedAt: now },
+      };
+    });
+    showToast('Founder cadence updated.');
+  }, [showToast]);
+
   const updateBrand = useCallback((patch: Partial<BrandConfig>) => {
     const now = new Date().toISOString();
     setState((prev) => ({
@@ -1320,6 +1365,8 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       deleteLink,
       addReview,
       deleteReview,
+      updateChannelPlan,
+      updateFounderRoutine,
       updateBrand,
       importBackupJson,
       resetToStarterData,
@@ -1398,6 +1445,8 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       deleteLink,
       addReview,
       deleteReview,
+      updateChannelPlan,
+      updateFounderRoutine,
       updateBrand,
       importBackupJson,
       resetToStarterData,

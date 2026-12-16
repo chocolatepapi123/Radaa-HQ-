@@ -31,6 +31,7 @@ export function AnalyticsPage() {
   const {
     state,
     latestMetrics,
+    navigate,
     addMetricSnapshot,
     updateMetricSnapshot,
     deleteMetricSnapshot,
@@ -58,6 +59,15 @@ export function AnalyticsPage() {
   const [saves, setSaves] = useState('0');
   const [profileVisits, setProfileVisits] = useState('0');
   const [linkClicks, setLinkClicks] = useState('0');
+  const [firstMeaningfulActions, setFirstMeaningfulActions] = useState('');
+  const [returning7d, setReturning7d] = useState('');
+  const [returning30d, setReturning30d] = useState('');
+  const [freshEventsCount, setFreshEventsCount] = useState('');
+  const [activeSpotsCount, setActiveSpotsCount] = useState('');
+  const [radasCreated, setRadasCreated] = useState('');
+  const [outingsCreated, setOutingsCreated] = useState('');
+  const [referralsCount, setReferralsCount] = useState('');
+  const [trafficSourcesNote, setTrafficSourcesNote] = useState('');
   const [notes, setNotes] = useState('');
 
   const [tIg, setTIg] = useState(String(state.targets.instagram));
@@ -80,6 +90,15 @@ export function AnalyticsPage() {
     setSaves('0');
     setProfileVisits('0');
     setLinkClicks('0');
+    setFirstMeaningfulActions('');
+    setReturning7d('');
+    setReturning30d('');
+    setFreshEventsCount('');
+    setActiveSpotsCount('');
+    setRadasCreated('');
+    setOutingsCreated('');
+    setReferralsCount('');
+    setTrafficSourcesNote('');
     setNotes('');
     setModalOpen(true);
   };
@@ -107,8 +126,23 @@ export function AnalyticsPage() {
     setSaves(String(snap.saves));
     setProfileVisits(String(snap.profileVisits));
     setLinkClicks(String(snap.linkClicks));
+    setFirstMeaningfulActions(snap.firstMeaningfulActions !== undefined ? String(snap.firstMeaningfulActions) : '');
+    setReturning7d(snap.returning7d !== undefined ? String(snap.returning7d) : '');
+    setReturning30d(snap.returning30d !== undefined ? String(snap.returning30d) : '');
+    setFreshEventsCount(snap.freshEventsCount !== undefined ? String(snap.freshEventsCount) : '');
+    setActiveSpotsCount(snap.activeSpotsCount !== undefined ? String(snap.activeSpotsCount) : '');
+    setRadasCreated(snap.radasCreated !== undefined ? String(snap.radasCreated) : '');
+    setOutingsCreated(snap.outingsCreated !== undefined ? String(snap.outingsCreated) : '');
+    setReferralsCount(snap.referralsCount !== undefined ? String(snap.referralsCount) : '');
+    setTrafficSourcesNote(snap.trafficSourcesNote ?? '');
     setNotes(snap.notes);
     setModalOpen(true);
+  };
+
+  const toOptionalNum = (val: string) => {
+    if (!val.trim()) return undefined;
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
   };
 
   const handleSaveEntry = (e: React.FormEvent) => {
@@ -127,6 +161,15 @@ export function AnalyticsPage() {
       saves: Math.max(0, Number(saves) || 0),
       profileVisits: Math.max(0, Number(profileVisits) || 0),
       linkClicks: Math.max(0, Number(linkClicks) || 0),
+      firstMeaningfulActions: toOptionalNum(firstMeaningfulActions),
+      returning7d: toOptionalNum(returning7d),
+      returning30d: toOptionalNum(returning30d),
+      freshEventsCount: toOptionalNum(freshEventsCount),
+      activeSpotsCount: toOptionalNum(activeSpotsCount),
+      radasCreated: toOptionalNum(radasCreated),
+      outingsCreated: toOptionalNum(outingsCreated),
+      referralsCount: toOptionalNum(referralsCount),
+      trafficSourcesNote: trafficSourcesNote.trim() || undefined,
       notes: notes.trim(),
     };
     if (editing) updateMetricSnapshot(editing.id, payload);
@@ -176,6 +219,7 @@ export function AnalyticsPage() {
         action={
           <>
             <SecondaryButton onClick={exportCsv}><Download className="w-4 h-4" /> CSV</SecondaryButton>
+            <SecondaryButton onClick={() => navigate('notes')}>Weekly Review</SecondaryButton>
             <SecondaryButton onClick={() => { setTIg(String(state.targets.instagram)); setTTt(String(state.targets.tiktok)); setTX(String(state.targets.x)); setTReg(String(state.targets.registrations)); setTargetsModalOpen(true); }}>Edit targets</SecondaryButton>
             <PrimaryButton onClick={openCreate}><Plus className="w-4 h-4" /> Log metrics</PrimaryButton>
           </>
@@ -184,9 +228,12 @@ export function AnalyticsPage() {
 
       {/* Immediate Target Progress */}
       <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-base font-bold text-[#0C0D0F]">Progress toward 30 Dec 2026 targets</h2>
-          <span className="text-xs text-[#626975]">Baseline 16 Dec 2026: IG 4 · TT 17 · X 0 · 11 users</span>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[#0C0D0F]">Measured Growth vs 30 Dec 2026 Targets</h2>
+            <p className="text-xs text-[#626975] mt-0.5">Snapshot {latestMetrics.date} · Baseline 16 Dec 2026: IG 4 · TT 17 · X 0 · 11 users</p>
+          </div>
+          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#ECFDF5] text-[#059669]">Measured + Target</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {comparisonData.map((row) => {
@@ -195,13 +242,59 @@ export function AnalyticsPage() {
               <div key={row.name} className="space-y-1.5">
                 <div className="flex items-baseline justify-between text-sm">
                   <span className="font-semibold text-[#0C0D0F]">{row.name}</span>
-                  <span className="font-mono-num text-xs text-[#3F444D]">{row.Current.toLocaleString()} / {row.Target.toLocaleString()} ({pct}%)</span>
+                  <span className="font-mono-num text-xs text-[#3F444D]">Measured: {row.Current.toLocaleString()} / Target: {row.Target.toLocaleString()} ({pct}%)</span>
                 </div>
                 <ProgressBar value={row.Current} max={row.Target} />
               </div>
             );
           })}
         </div>
+      </section>
+
+      {/* Activation, Retention & Supply Density (Honest Telemetry Status) */}
+      <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[#0C0D0F]">Activation, Retention &amp; Supply Health</h2>
+            <p className="text-xs text-[#626975] mt-0.5">Unconnected app telemetry is explicitly marked Unknown until you log verified figures.</p>
+          </div>
+          <SecondaryButton onClick={() => openEdit(latestMetrics)}>Update telemetry</SecondaryButton>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {[
+            { label: 'First meaningful action', val: latestMetrics.firstMeaningfulActions, target: state.targets90d.firstMeaningfulActions ?? 600 },
+            { label: '7-day returning users', val: latestMetrics.returning7d, target: state.targets90d.returning7d ?? 250 },
+            { label: '30-day returning users', val: latestMetrics.returning30d, target: state.targets90d.returning30d ?? 180 },
+            { label: 'Fresh events live', val: latestMetrics.freshEventsCount, target: state.targets90d.freshEventsCount ?? 40 },
+            { label: 'Active spots live', val: latestMetrics.activeSpotsCount, target: state.targets90d.activeSpotsCount ?? 80 },
+            { label: 'Radas created', val: latestMetrics.radasCreated, target: state.targets90d.radasCreated ?? 120 },
+            { label: 'Outings created', val: latestMetrics.outingsCreated, target: state.targets90d.outingsCreated ?? 60 },
+            { label: 'Referrals tracked', val: latestMetrics.referralsCount, target: state.targets90d.referralsCount ?? 100 },
+          ].map((tile) => {
+            const isMeasured = tile.val !== undefined;
+            return (
+              <div key={tile.label} className="rounded-xl bg-[#F8F9FA] border border-[#ECEEF2] p-3">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-semibold text-[#3F444D] truncate">{tile.label}</span>
+                  <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${isMeasured ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-[#ECEEF2] text-[#626975]'}`}>
+                    {isMeasured ? 'Measured' : 'Unknown'}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between text-xs font-mono-num">
+                  <span className={isMeasured ? 'font-bold text-[#0C0D0F] text-sm' : 'text-[#626975] italic'}>
+                    {isMeasured ? tile.val?.toLocaleString() : 'Not tracked yet'}
+                  </span>
+                  <span className="text-[#626975]">90d: {tile.target}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {latestMetrics.trafficSourcesNote && (
+          <div className="text-xs text-[#3F444D] bg-[#F8F9FA] rounded-lg px-3 py-2 border border-[#ECEEF2]">
+            <strong className="text-[#0C0D0F]">Traffic &amp; Attribution Notes:</strong> {latestMetrics.trafficSourcesNote}
+          </div>
+        )}
       </section>
 
       {/* Two-Series Charts (inspired by Biashara Store screenshot) */}
@@ -388,6 +481,20 @@ export function AnalyticsPage() {
             <div><FieldLabel htmlFor="an-sh">Shares</FieldLabel><input id="an-sh" type="number" min="0" value={shares} onChange={(e) => setShares(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="an-sv">Saves</FieldLabel><input id="an-sv" type="number" min="0" value={saves} onChange={(e) => setSaves(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="an-pv">Profile visits</FieldLabel><input id="an-pv" type="number" min="0" value={profileVisits} onChange={(e) => setProfileVisits(e.target.value)} className={inputClass} /></div>
+          </div>
+          <div className="pt-2 border-t border-[#ECEEF2] space-y-3">
+            <div className="text-xs font-bold text-[#0C0D0F]">Activation, Retention &amp; Supply Telemetry (leave blank if Unknown)</div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div><FieldLabel htmlFor="an-fa">First meaningful actions</FieldLabel><input id="an-fa" type="number" min="0" placeholder="Unknown" value={firstMeaningfulActions} onChange={(e) => setFirstMeaningfulActions(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-r7">7-day returning</FieldLabel><input id="an-r7" type="number" min="0" placeholder="Unknown" value={returning7d} onChange={(e) => setReturning7d(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-r30">30-day returning</FieldLabel><input id="an-r30" type="number" min="0" placeholder="Unknown" value={returning30d} onChange={(e) => setReturning30d(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-rf">Referrals</FieldLabel><input id="an-rf" type="number" min="0" placeholder="Unknown" value={referralsCount} onChange={(e) => setReferralsCount(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-ev">Fresh events live</FieldLabel><input id="an-ev" type="number" min="0" placeholder="Unknown" value={freshEventsCount} onChange={(e) => setFreshEventsCount(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-sp">Active spots live</FieldLabel><input id="an-sp" type="number" min="0" placeholder="Unknown" value={activeSpotsCount} onChange={(e) => setActiveSpotsCount(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-rd">Radas created</FieldLabel><input id="an-rd" type="number" min="0" placeholder="Unknown" value={radasCreated} onChange={(e) => setRadasCreated(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-ot">Outings created</FieldLabel><input id="an-ot" type="number" min="0" placeholder="Unknown" value={outingsCreated} onChange={(e) => setOutingsCreated(e.target.value)} className={inputClass} /></div>
+            </div>
+            <div><FieldLabel htmlFor="an-tr">Traffic &amp; source breakdown note</FieldLabel><input id="an-tr" value={trafficSourcesNote} onChange={(e) => setTrafficSourcesNote(e.target.value)} placeholder="e.g. IG bio clicks vs TikTok profile visits vs WhatsApp forwards" className={inputClass} /></div>
           </div>
           <div><FieldLabel htmlFor="an-n">Notes</FieldLabel><textarea id="an-n" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} /></div>
         </form>

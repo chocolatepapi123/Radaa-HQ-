@@ -32,6 +32,7 @@ import {
 } from 'recharts';
 import sprintBannerImg from '../../assets/images/radaa_sprint_banner_1797448803965.jpg';
 import undergroundBannerImg from '../../assets/images/radaa_underground_banner_1797448803392.jpg';
+import { NAIROBI_WEEKLY_RHYTHM } from '../../data/executionSeeds';
 import { DEFAULT_DASHBOARD_ORDER } from '../../data/seedData';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { ProductArea } from '../../types/growth';
@@ -39,6 +40,7 @@ import {
   computeSprintProgress,
   formatRelativeTimestamp,
   formatShortDate,
+  getNairobiWeekdayIndex,
   getTodayISO,
   isDueWithinDays,
   isOverdue,
@@ -61,6 +63,7 @@ const PRODUCT_AREAS: ProductArea[] = [
   'Social',
   'Events',
   'Spots',
+  'Movies',
   'Radas',
   'Outings',
   'Groups',
@@ -179,11 +182,11 @@ export function DashboardPage() {
   );
 
   const activeProjects = useMemo(
-    () => state.projects.filter((p) => !p.archived && p.status !== 'Completed'),
+    () => state.projects.filter((p) => !p.archived && p.status !== 'Completed' && p.status !== 'Cancelled' && p.status !== 'Archived'),
     [state.projects]
   );
 
-  const openTasks = useMemo(() => state.tasks.filter((t) => t.status !== 'Completed'), [state.tasks]);
+  const openTasks = useMemo(() => state.tasks.filter((t) => t.status !== 'Completed' && t.status !== 'Cancelled'), [state.tasks]);
 
   const overdueCount = useMemo(
     () => openTasks.filter((t) => isOverdue(t.dueDate)).length,
@@ -406,6 +409,34 @@ export function DashboardPage() {
                 })}
               </div>
             </div>
+
+            {/* Today's Nairobi Rhythm + Founder Focus (EAT) */}
+            {(() => {
+              const rhythm = NAIROBI_WEEKLY_RHYTHM[getNairobiWeekdayIndex(today)] ?? NAIROBI_WEEKLY_RHYTHM[0];
+              const topPriorities = (state.founderRoutine?.topThreePriorities ?? []).filter((p) => p.trim());
+              return (
+                <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--brand-accent)]">
+                      {rhythm.dayName} Nairobi Rhythm · {rhythm.platforms}
+                    </div>
+                    <div className="text-sm font-bold text-[#111318]">{rhythm.theme} — {rhythm.focus}</div>
+                    {topPriorities.length > 0 && (
+                      <div className="text-xs text-[#6A707C] truncate">
+                        Today&apos;s Focus: {topPriorities.join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('notes')}
+                    className="h-8 px-3 rounded-lg bg-[#F5F6FA] hover:bg-[#ECEEF2] text-xs font-semibold text-[#111318] shrink-0 self-start sm:self-center cursor-pointer"
+                  >
+                    Founder Cadence
+                  </button>
+                </div>
+              );
+            })()}
           </section>
         );
 
@@ -488,7 +519,7 @@ export function DashboardPage() {
               {/* Row 3: Three equal square tiles */}
               {[
                 { label: 'Content', icon: FileText, well: 'bg-[#FFF3EC] text-[#E85000]', target: 'content' as const, sub: `${state.content.length} ideas` },
-                { label: 'Campaigns', icon: Megaphone, well: 'bg-[#FEF2F2] text-[#DC2626]', target: 'campaigns' as const, sub: `${state.campaigns.length} active` },
+                { label: 'Campaigns', icon: Megaphone, well: 'bg-[#FEF2F2] text-[#DC2626]', target: 'campaigns' as const, sub: `${state.campaigns.filter((c) => c.status === 'Active').length} active · ${state.campaigns.length} total` },
                 { label: 'Workspace', icon: NotebookPen, well: 'bg-[#ECFEFF] text-[#0891B2]', target: 'notes' as const, sub: `${state.decisions.length} logs` },
               ].map((tile) => {
                 const Icon = tile.icon;
@@ -721,14 +752,16 @@ export function DashboardPage() {
                       </div>
                       <span
                         className={`text-[10px] font-bold uppercase px-2 py-1 rounded-md shrink-0 ${
-                          task.status === 'In progress'
-                            ? 'bg-[#EEF2FF] text-[#3730A3]'
-                            : overdue
-                              ? 'bg-[#FEF2F2] text-[#DC2626]'
-                              : 'bg-[#F3F4F6] text-[#3E434E]'
+                          task.status === 'Blocked'
+                            ? 'bg-[#FEF2F2] text-[#DC2626]'
+                            : task.status === 'In progress'
+                              ? 'bg-[#EEF2FF] text-[#3730A3]'
+                              : overdue
+                                ? 'bg-[#FEF2F2] text-[#DC2626]'
+                                : 'bg-[#F3F4F6] text-[#3E434E]'
                         }`}
                       >
-                        {task.status === 'In progress' ? 'In Review' : overdue ? 'Overdue' : 'Open'}
+                        {task.status === 'Blocked' ? 'Blocked' : task.status === 'In progress' ? 'In Progress' : overdue ? 'Overdue' : 'Not started'}
                       </span>
                     </li>
                   );

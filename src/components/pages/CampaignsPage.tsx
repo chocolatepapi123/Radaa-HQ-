@@ -16,7 +16,7 @@ import {
   textareaClass,
 } from '../ui/Primitives';
 
-const ALL_PLATFORMS: Platform[] = ['Instagram', 'TikTok', 'X', 'WhatsApp', 'Other'];
+const ALL_PLATFORMS: Platform[] = ['Instagram', 'TikTok', 'Facebook', 'WhatsApp', 'YouTube', 'X', 'Google Search', 'Other'];
 const STATUSES: CampaignStatus[] = ['Planned', 'Active', 'Paused', 'Completed', 'Archived'];
 
 export function CampaignsPage() {
@@ -32,6 +32,8 @@ export function CampaignsPage() {
   const [isSignature, setIsSignature] = useState(false);
   const [objective, setObjective] = useState('');
   const [concept, setConcept] = useState('');
+  const [coreMessage, setCoreMessage] = useState('');
+  const [targetMetrics, setTargetMetrics] = useState('');
   const [description, setDescription] = useState('');
   const [audience, setAudience] = useState('');
   const [platforms, setPlatforms] = useState<Platform[]>(['Instagram', 'TikTok']);
@@ -55,6 +57,8 @@ export function CampaignsPage() {
     setIsSignature(tab === 'signature');
     setObjective('');
     setConcept('');
+    setCoreMessage('');
+    setTargetMetrics('');
     setDescription('');
     setAudience('');
     setPlatforms(['Instagram', 'TikTok', 'X']);
@@ -88,6 +92,8 @@ export function CampaignsPage() {
     setIsSignature(Boolean(camp.isSignature));
     setObjective(camp.objective);
     setConcept(camp.concept || '');
+    setCoreMessage(camp.coreMessage || '');
+    setTargetMetrics(camp.targetMetrics || '');
     setDescription(camp.description);
     setAudience(camp.targetAudience);
     setPlatforms(camp.platforms);
@@ -115,6 +121,8 @@ export function CampaignsPage() {
       isSignature,
       objective: objective.trim(),
       concept: concept.trim(),
+      coreMessage: coreMessage.trim(),
+      targetMetrics: targetMetrics.trim(),
       description: description.trim(),
       targetAudience: audience.trim(),
       platforms: platforms.length > 0 ? platforms : (['Instagram'] as Platform[]),
@@ -287,6 +295,20 @@ export function CampaignsPage() {
                 </div>
               )}
 
+              {live.coreMessage && (
+                <div>
+                  <div className="text-xs font-bold text-[#0C0D0F] mb-1">Core message</div>
+                  <p className="text-sm text-[#3F444D] leading-relaxed">{live.coreMessage}</p>
+                </div>
+              )}
+
+              {live.targetMetrics && (
+                <div>
+                  <div className="text-xs font-bold text-[#0C0D0F] mb-1">Target metrics</div>
+                  <p className="text-sm text-[#3F444D] leading-relaxed">{live.targetMetrics}</p>
+                </div>
+              )}
+
               {live.marketingPlan && (
                 <div>
                   <div className="text-xs font-bold text-[#0C0D0F] mb-1">Marketing plan</div>
@@ -315,7 +337,7 @@ export function CampaignsPage() {
                   <div className="text-xs font-bold text-[#0C0D0F]">Linked tasks ({linkedTasks.length})</div>
                   <button
                     type="button"
-                    onClick={() => addTask({ title: `Plan deliverable for ${live.name}`, status: 'Open', priority: 'Medium', dueDate: live.startDate || getTodayISO(), campaignId: live.id, featureId: '', contentId: '', partnerId: '', projectId: live.projectId || '', department: 'Growth & Marketing', project: live.name, subtasks: [], notes: '' })}
+                    onClick={() => addTask({ title: `Plan deliverable for ${live.name}`, status: 'Not started', priority: 'Medium', dueDate: live.startDate || getTodayISO(), campaignId: live.id, featureId: '', contentId: '', partnerId: '', projectId: live.projectId || '', department: 'Growth & Marketing', project: live.name, subtasks: [], notes: '' })}
                     className="text-xs font-semibold text-[var(--brand-accent)] hover:underline cursor-pointer"
                   >
                     + Quick task
@@ -388,6 +410,10 @@ export function CampaignsPage() {
                 {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><FieldLabel htmlFor="cp-msg">Core message</FieldLabel><input id="cp-msg" value={coreMessage} onChange={(e) => setCoreMessage(e.target.value)} className={inputClass} placeholder="e.g. Your City, Your Move." /></div>
+            <div><FieldLabel htmlFor="cp-tmet">Target metrics</FieldLabel><input id="cp-tmet" value={targetMetrics} onChange={(e) => setTargetMetrics(e.target.value)} className={inputClass} placeholder="e.g. 50+ registrations · 100 IG" /></div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div><FieldLabel htmlFor="cp-s">Start</FieldLabel><input id="cp-s" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} /></div>

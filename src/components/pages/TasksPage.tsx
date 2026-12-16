@@ -45,17 +45,25 @@ import {
 } from '../ui/Primitives';
 
 type PageMode = 'tasks' | 'projects';
-type TaskView = 'Today' | 'This week' | 'Overdue' | 'Open' | 'Completed' | 'High' | 'All';
+type TaskView = 'Today' | 'This week' | 'Overdue' | 'Open' | 'Blocked' | 'Completed' | 'High' | 'All';
 type TaskDisplayMode = 'list' | 'kanban' | 'calendar';
 
 const DEPARTMENTS = [
+  'Brand & Social',
   'Growth & Marketing',
   'Content',
-  'Product & Tech',
-  'Partnerships',
+  'Events',
+  'Spots',
+  'Movies',
   'Community',
+  'Creators',
+  'Creators & Community',
+  'Partnerships',
+  'Product & Growth',
+  'Product & Tech',
   'Business & Revenue',
   'Analytics',
+  'Experiences',
   'Operations',
 ];
 
@@ -98,12 +106,17 @@ export function TasksPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'task' | 'project'; id: string; label: string } | null>(null);
 
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [owner, setOwner] = useState('Founder');
+  const [estimatedEffort, setEstimatedEffort] = useState('');
+  const [completionCriteria, setCompletionCriteria] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('Medium');
-  const [status, setStatus] = useState<TaskStatus>('Open');
+  const [status, setStatus] = useState<TaskStatus>('Not started');
   const [dueDate, setDueDate] = useState(getTodayISO());
   const [projectId, setProjectId] = useState('');
-  const [project, setProject] = useState('14-Day Nairobi Organic Launch');
-  const [department, setDepartment] = useState('Growth & Marketing');
+  const [project, setProject] = useState('Brand & Social Foundation');
+  const [department, setDepartment] = useState('Brand & Social');
   const [objectiveId, setObjectiveId] = useState('');
   const [campaignId, setCampaignId] = useState('');
   const [featureId, setFeatureId] = useState('');
@@ -122,8 +135,9 @@ export function TasksPage() {
   const [pDesc, setPDesc] = useState('');
   const [pObj, setPObj] = useState('');
   const [pDept, setPDept] = useState('Growth & Marketing');
+  const [pOwner, setPOwner] = useState('Founder');
   const [pPrio, setPPrio] = useState<PriorityLevel>('High');
-  const [pStatus, setPStatus] = useState<ProjectStatus>('Active');
+  const [pStatus, setPStatus] = useState<ProjectStatus>('In progress');
   const [pStart, setPStart] = useState(getTodayISO());
   const [pEnd, setPEnd] = useState('');
   const [pProgress, setPProgress] = useState('0');
@@ -138,8 +152,13 @@ export function TasksPage() {
   const openCreateTask = (presetProject?: Project) => {
     setEditing(null);
     setTitle('');
+    setDescription('');
+    setOwner('Founder');
+    setEstimatedEffort('');
+    setCompletionCriteria('');
+    setLinkUrl('');
     setPriority('Medium');
-    setStatus('Open');
+    setStatus('Not started');
     setDueDate(getTodayISO());
     const targetProj = presetProject ?? state.projects.find((p) => !p.archived);
     setProjectId(targetProj?.id ?? '');
@@ -161,8 +180,9 @@ export function TasksPage() {
     setPDesc('');
     setPObj('');
     setPDept('Growth & Marketing');
+    setPOwner('Founder');
     setPPrio('High');
-    setPStatus('Active');
+    setPStatus('In progress');
     setPStart(getTodayISO());
     setPEnd('');
     setPProgress('0');
@@ -182,6 +202,7 @@ export function TasksPage() {
     setPDesc(proj.description);
     setPObj(proj.objective);
     setPDept(proj.department || 'Operations');
+    setPOwner(proj.owner || 'Founder');
     setPPrio(proj.priority);
     setPStatus(proj.status);
     setPStart(proj.startDate);
@@ -217,6 +238,11 @@ export function TasksPage() {
   const openEditTask = (task: TaskItem) => {
     setEditing(task);
     setTitle(task.title);
+    setDescription(task.description || '');
+    setOwner(task.owner || 'Founder');
+    setEstimatedEffort(task.estimatedEffort || '');
+    setCompletionCriteria(task.completionCriteria || '');
+    setLinkUrl(task.linkUrl || '');
     setPriority(task.priority);
     setStatus(task.status);
     setDueDate(task.dueDate);
@@ -250,6 +276,11 @@ export function TasksPage() {
     const linkedProj = state.projects.find((p) => p.id === projectId);
     const payload = {
       title: title.trim(),
+      description: description.trim(),
+      owner: owner.trim() || 'Founder',
+      estimatedEffort: estimatedEffort.trim(),
+      completionCriteria: completionCriteria.trim(),
+      linkUrl: linkUrl.trim(),
       priority,
       status,
       dueDate,
@@ -290,6 +321,8 @@ export function TasksPage() {
       description: pDesc.trim(),
       objective: pObj.trim(),
       department: pDept.trim() || 'Operations',
+      owner: pOwner.trim() || 'Founder',
+      dependencies: editingProject?.dependencies ?? [],
       priority: pPrio,
       status: pStatus,
       startDate: pStart,
@@ -314,14 +347,15 @@ export function TasksPage() {
   };
 
   const todayIso = getTodayISO();
+  const isClosedTask = (s: TaskStatus) => s === 'Completed' || s === 'Cancelled';
   const counts = useMemo(() => {
     const activeProjectsCount = state.projects.filter((p) => !p.archived).length;
     return {
-      today: state.tasks.filter((t) => t.status !== 'Completed' && t.dueDate === todayIso).length,
-      overdue: state.tasks.filter((t) => t.status !== 'Completed' && isOverdue(t.dueDate)).length,
+      today: state.tasks.filter((t) => !isClosedTask(t.status) && t.dueDate === todayIso).length,
+      overdue: state.tasks.filter((t) => !isClosedTask(t.status) && isOverdue(t.dueDate)).length,
       completed: state.tasks.filter((t) => t.status === 'Completed').length,
-      open: state.tasks.filter((t) => t.status !== 'Completed').length,
-      high: state.tasks.filter((t) => t.status !== 'Completed' && t.priority === 'High').length,
+      open: state.tasks.filter((t) => !isClosedTask(t.status)).length,
+      high: state.tasks.filter((t) => !isClosedTask(t.status) && t.priority === 'High').length,
       projects: activeProjectsCount,
     };
   }, [state.tasks, state.projects, todayIso]);
@@ -330,23 +364,25 @@ export function TasksPage() {
     const q = search.trim().toLowerCase();
     return [...state.tasks]
       .filter((t) => {
-        if (view === 'Today' && (t.status === 'Completed' || t.dueDate !== todayIso)) return false;
-        if (view === 'This week' && (t.status === 'Completed' || !isDueWithinDays(t.dueDate, 7))) return false;
-        if (view === 'Overdue' && (t.status === 'Completed' || !isOverdue(t.dueDate))) return false;
-        if (view === 'Open' && t.status === 'Completed') return false;
+        const closed = isClosedTask(t.status);
+        if (view === 'Today' && (closed || t.dueDate !== todayIso)) return false;
+        if (view === 'This week' && (closed || !isDueWithinDays(t.dueDate, 7))) return false;
+        if (view === 'Overdue' && (closed || !isOverdue(t.dueDate))) return false;
+        if (view === 'Open' && closed) return false;
+        if (view === 'Blocked' && t.status !== 'Blocked') return false;
         if (view === 'Completed' && t.status !== 'Completed') return false;
-        if (view === 'High' && (t.status === 'Completed' || t.priority !== 'High')) return false;
+        if (view === 'High' && (closed || t.priority !== 'High')) return false;
         if (priorityFilter !== 'All' && t.priority !== priorityFilter) return false;
         if (projectFilter !== 'All' && t.projectId !== projectFilter && t.project !== projectFilter) return false;
         if (departmentFilter !== 'All' && (t.department || 'Operations') !== departmentFilter) return false;
         if (q) {
-          const hay = `${t.title} ${t.project} ${t.department ?? ''} ${t.notes}`.toLowerCase();
+          const hay = `${t.title} ${t.description ?? ''} ${t.project} ${t.department ?? ''} ${t.owner ?? ''} ${t.notes}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       })
       .sort((a, b) => {
-        const doneDiff = (a.status === 'Completed' ? 1 : 0) - (b.status === 'Completed' ? 1 : 0);
+        const doneDiff = (isClosedTask(a.status) ? 1 : 0) - (isClosedTask(b.status) ? 1 : 0);
         if (doneDiff !== 0) return doneDiff;
         const prioRank = { High: 0, Medium: 1, Low: 2 };
         const dA = a.dueDate || '9999-12-31';
@@ -391,12 +427,13 @@ export function TasksPage() {
     if (mode === 'projects') {
       downloadCsv(
         'radaa-projects.csv',
-        ['Name', 'Status', 'Priority', 'Department', 'Progress %', 'Start', 'End', 'Budget KES', 'Objective'],
+        ['Name', 'Status', 'Priority', 'Department', 'Owner', 'Progress %', 'Start', 'End', 'Budget KES', 'Objective'],
         state.projects.map((p) => [
           p.name,
           p.status,
           p.priority,
           p.department,
+          p.owner ?? 'Founder',
           String(p.progress),
           p.startDate,
           p.endDate,
@@ -408,8 +445,8 @@ export function TasksPage() {
     } else {
       downloadCsv(
         'radaa-tasks.csv',
-        ['Title', 'Status', 'Priority', 'Due Date', 'Project', 'Department', 'Notes'],
-        state.tasks.map((t) => [t.title, t.status, t.priority, t.dueDate, t.project, t.department ?? '', t.notes])
+        ['Title', 'Status', 'Priority', 'Due Date', 'Owner', 'Effort', 'Project', 'Department', 'Completion Criteria', 'Notes'],
+        state.tasks.map((t) => [t.title, t.status, t.priority, t.dueDate, t.owner ?? 'Founder', t.estimatedEffort ?? '', t.project, t.department ?? '', t.completionCriteria ?? '', t.notes])
       );
       showToast('Tasks exported as CSV.');
     }
@@ -699,7 +736,7 @@ export function TasksPage() {
                         <div className="flex flex-wrap items-center gap-2 text-xs">
                           <StatusText
                             label={proj.status}
-                            tone={proj.status === 'Completed' ? 'positive' : proj.status === 'Active' ? 'accent' : 'neutral'}
+                            tone={proj.status === 'Completed' ? 'positive' : proj.status === 'In progress' ? 'accent' : proj.status === 'Blocked' ? 'danger' : 'neutral'}
                           />
                           <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
                           <span className="font-medium text-[#6A707C]">{proj.department}</span>
@@ -827,24 +864,33 @@ export function TasksPage() {
             <div className="divide-y divide-[#ECEEF2]">
               {filtered.map((task) => {
                 const done = task.status === 'Completed';
-                const overdue = !done && isOverdue(task.dueDate);
+                const cancelled = task.status === 'Cancelled';
+                const overdue = !done && !cancelled && isOverdue(task.dueDate);
                 const linkedCamp = state.campaigns.find((c) => c.id === task.campaignId);
                 const linkedProj = state.projects.find((p) => p.id === task.projectId);
                 const doneSub = (task.subtasks || []).filter((s) => s.done).length;
                 const badgeLabel = done
                   ? 'COMPLETED'
-                  : task.status === 'In progress'
-                    ? 'IN PROGRESS'
-                    : overdue
-                      ? 'OVERDUE'
-                      : 'OPEN';
+                  : cancelled
+                    ? 'CANCELLED'
+                    : task.status === 'Blocked'
+                      ? 'BLOCKED'
+                      : task.status === 'In progress'
+                        ? 'IN PROGRESS'
+                        : overdue
+                          ? 'OVERDUE'
+                          : 'NOT STARTED';
                 const badgeClass = done
                   ? 'bg-[#DCFCE7] text-[#15803D]'
-                  : task.status === 'In progress'
-                    ? 'bg-[#E5E7EB] text-[#374151]'
-                    : overdue
+                  : cancelled
+                    ? 'bg-[#F3F4F6] text-[#6B7280]'
+                    : task.status === 'Blocked'
                       ? 'bg-[#FEE2E2] text-[#B91C1C]'
-                      : 'bg-[#E0E7FF] text-[#3730A3]';
+                      : task.status === 'In progress'
+                        ? 'bg-[#FFF3EC] text-[#E85000]'
+                        : overdue
+                          ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                          : 'bg-[#E5E7EB] text-[#374151]';
 
                 return (
                   <div key={task.id} className="px-4 py-3.5 hover:bg-[#FAFBFD] transition-colors">
@@ -864,13 +910,17 @@ export function TasksPage() {
                         </button>
 
                         <div className="min-w-0 flex-1">
-                          <div className={`text-sm font-bold leading-snug ${done ? 'line-through text-[#6A707C]' : 'text-[#111318]'}`}>
+                          <div className={`text-sm font-bold leading-snug ${done || cancelled ? 'line-through text-[#6A707C]' : 'text-[#111318]'}`}>
                             {task.title}
                           </div>
+                          {task.description && (
+                            <div className="text-xs text-[#3E434E] mt-0.5 line-clamp-1">{task.description}</div>
+                          )}
                           <div className="text-[11px] text-[#6A707C] mt-1">
                             Due {task.dueDate ? formatShortDate(task.dueDate) : 'No date'}
                             {` · ${linkedProj?.name || task.project}`}
                             {task.department ? ` · ${task.department}` : ''}
+                            {task.estimatedEffort ? ` · ${task.estimatedEffort}` : ''}
                             {linkedCamp ? ` · ${linkedCamp.name}` : ''}
                           </div>
 
@@ -953,8 +1003,8 @@ export function TasksPage() {
 
       {/* KANBAN BOARD VIEW */}
       {mode === 'tasks' && displayMode === 'kanban' && (
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {(['Open', 'In progress', 'Completed'] as TaskStatus[]).map((colStatus) => {
+        <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {(['Not started', 'In progress', 'Blocked', 'Completed'] as TaskStatus[]).map((colStatus) => {
             const colItems = filtered.filter((t) => t.status === colStatus);
             return (
               <div key={colStatus} className="surface-card p-3.5 flex flex-col gap-3">
@@ -982,13 +1032,13 @@ export function TasksPage() {
                           {task.dueDate ? formatShortDate(task.dueDate) : 'No date'} · {task.project}
                         </div>
                         <div className="flex flex-wrap gap-1.5 pt-1">
-                          {colStatus !== 'Open' && (
+                          {colStatus !== 'Not started' && (
                             <button
                               type="button"
-                              onClick={() => updateTask(task.id, { status: 'Open' })}
+                              onClick={() => updateTask(task.id, { status: 'Not started' })}
                               className="text-[10px] font-semibold px-2 py-1 rounded-md border border-[#E6E8EE] bg-white text-[#3E434E] hover:text-[#111318] cursor-pointer"
                             >
-                              Open
+                              Not started
                             </button>
                           )}
                           {colStatus !== 'In progress' && (
@@ -998,6 +1048,15 @@ export function TasksPage() {
                               className="text-[10px] font-semibold px-2 py-1 rounded-md border border-[#E6E8EE] bg-white text-[#3E434E] hover:text-[#111318] cursor-pointer"
                             >
                               In progress
+                            </button>
+                          )}
+                          {colStatus !== 'Blocked' && (
+                            <button
+                              type="button"
+                              onClick={() => updateTask(task.id, { status: 'Blocked' })}
+                              className="text-[10px] font-semibold px-2 py-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] cursor-pointer"
+                            >
+                              Blocked
                             </button>
                           )}
                           {colStatus !== 'Completed' && (
@@ -1128,10 +1187,16 @@ export function TasksPage() {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <StatusText
                   label={selectedProject.status}
-                  tone={selectedProject.status === 'Completed' ? 'positive' : selectedProject.status === 'Active' ? 'accent' : 'neutral'}
+                  tone={selectedProject.status === 'Completed' ? 'positive' : selectedProject.status === 'In progress' ? 'accent' : selectedProject.status === 'Blocked' ? 'danger' : 'neutral'}
                 />
                 <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
                 <span className="font-semibold text-[#111318]">{selectedProject.department}</span>
+                {selectedProject.owner && (
+                  <>
+                    <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
+                    <span className="text-[#6A707C]">{selectedProject.owner}</span>
+                  </>
+                )}
                 <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
                 <span className="text-[#6A707C]">{selectedProject.priority} priority</span>
                 <span aria-hidden="true" className="text-[#9AA1AC]">·</span>
@@ -1260,10 +1325,11 @@ export function TasksPage() {
             <div>
               <FieldLabel htmlFor="p-st">Status</FieldLabel>
               <select id="p-st" value={pStatus} onChange={(e) => setPStatus(e.target.value as ProjectStatus)} className={inputClass}>
-                <option value="Planned">Planned</option>
-                <option value="Active">Active</option>
-                <option value="Paused">Paused</option>
+                <option value="Not started">Not started</option>
+                <option value="In progress">In progress</option>
+                <option value="Blocked">Blocked</option>
                 <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
                 <option value="Archived">Archived</option>
               </select>
             </div>
@@ -1280,7 +1346,8 @@ export function TasksPage() {
               <input id="p-prog" type="number" min="0" max="100" value={pProgress} onChange={(e) => setPProgress(e.target.value)} className={inputClass} />
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div><FieldLabel htmlFor="p-own">Owner</FieldLabel><input id="p-own" value={pOwner} onChange={(e) => setPOwner(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="p-start">Start date</FieldLabel><input id="p-start" type="date" value={pStart} onChange={(e) => setPStart(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="p-end">End date</FieldLabel><input id="p-end" type="date" value={pEnd} onChange={(e) => setPEnd(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="p-bud">Budget (KES)</FieldLabel><input id="p-bud" type="number" min="0" value={pBudget} onChange={(e) => setPBudget(e.target.value)} className={inputClass} /></div>
@@ -1355,7 +1422,11 @@ export function TasksPage() {
             <FieldLabel htmlFor="t-title" required>Task title</FieldLabel>
             <input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} required />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <FieldLabel htmlFor="t-desc">Description</FieldLabel>
+            <textarea id="t-desc" value={description} onChange={(e) => setDescription(e.target.value)} className={textareaClass} placeholder="Context and exact execution details" />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <FieldLabel htmlFor="t-prio">Priority</FieldLabel>
               <select id="t-prio" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputClass}>
@@ -1367,14 +1438,34 @@ export function TasksPage() {
             <div>
               <FieldLabel htmlFor="t-st">Status</FieldLabel>
               <select id="t-st" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)} className={inputClass}>
-                <option value="Open">Open</option>
+                <option value="Not started">Not started</option>
                 <option value="In progress">In progress</option>
+                <option value="Blocked">Blocked</option>
                 <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
               </select>
             </div>
-            <div className="col-span-2 sm:col-span-1">
+            <div>
               <FieldLabel htmlFor="t-due">Due date</FieldLabel>
               <input id="t-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputClass} />
+            </div>
+            <div>
+              <FieldLabel htmlFor="t-eff">Est. effort</FieldLabel>
+              <input id="t-eff" value={estimatedEffort} onChange={(e) => setEstimatedEffort(e.target.value)} className={inputClass} placeholder="e.g. 45 mins" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <FieldLabel htmlFor="t-own">Owner</FieldLabel>
+              <input id="t-own" value={owner} onChange={(e) => setOwner(e.target.value)} className={inputClass} />
+            </div>
+            <div>
+              <FieldLabel htmlFor="t-crit">Completion criteria</FieldLabel>
+              <input id="t-crit" value={completionCriteria} onChange={(e) => setCompletionCriteria(e.target.value)} className={inputClass} placeholder="What proves it is done?" />
+            </div>
+            <div>
+              <FieldLabel htmlFor="t-url">Link / URL</FieldLabel>
+              <input id="t-url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} className={inputClass} placeholder="https://radaa.app/..." />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

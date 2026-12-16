@@ -31,6 +31,7 @@ const AREAS: ProductArea[] = [
   'Social',
   'Events',
   'Spots',
+  'Movies',
   'Radas',
   'Outings',
   'Groups',
@@ -205,7 +206,7 @@ export function ProductPage() {
   const createDevTaskForFeature = (f: ProductFeature) => {
     addTask({
       title: `Build: ${f.name}`,
-      status: 'Open',
+      status: 'Not started',
       priority: f.priority,
       dueDate: f.targetRelease || getTodayISO(),
       campaignId: '',

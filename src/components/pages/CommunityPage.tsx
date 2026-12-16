@@ -36,13 +36,23 @@ export function CommunityPage() {
   const [tVen, setTVen] = useState(String(state.targets90d.venueRelationships));
   const [cMau, setCMau] = useState(String(state.targets90d.currentMau));
   const [cVen, setCVen] = useState(String(state.targets90d.currentVenueRelationships));
+  const [tFirstAction, setTFirstAction] = useState(String(state.targets90d.firstMeaningfulActions ?? 600));
+  const [tRet7, setTRet7] = useState(String(state.targets90d.returning7d ?? 250));
+  const [tRet30, setTRet30] = useState(String(state.targets90d.returning30d ?? 180));
+  const [tEvents, setTEvents] = useState(String(state.targets90d.freshEventsCount ?? 40));
+  const [tSpots, setTSpots] = useState(String(state.targets90d.activeSpotsCount ?? 80));
+  const [tRadas, setTRadas] = useState(String(state.targets90d.radasCreated ?? 120));
+  const [tOutings, setTOutings] = useState(String(state.targets90d.outingsCreated ?? 60));
+  const [tRefs, setTRefs] = useState(String(state.targets90d.referralsCount ?? 100));
 
   const [expModal, setExpModal] = useState<{ open: boolean; editing: GrowthExperiment | null }>({ open: false, editing: null });
   const [exTitle, setExTitle] = useState('');
   const [exChannel, setExChannel] = useState('Instagram & TikTok');
+  const [exAudience, setExAudience] = useState('');
+  const [exImpl, setExImpl] = useState('');
   const [exHyp, setExHyp] = useState('');
   const [exMetric, setExMetric] = useState('');
-  const [exStatus, setExStatus] = useState<GrowthExperiment['status']>('Planned');
+  const [exStatus, setExStatus] = useState<GrowthExperiment['status']>('Not started');
   const [exCamp, setExCamp] = useState('');
   const [exOutcome, setExOutcome] = useState('');
 
@@ -67,6 +77,14 @@ export function CommunityPage() {
       venueRelationships: Math.max(1, Number(tVen) || 20),
       currentMau: Math.max(0, Number(cMau) || 0),
       currentVenueRelationships: Math.max(0, Number(cVen) || 0),
+      firstMeaningfulActions: Math.max(0, Number(tFirstAction) || 0),
+      returning7d: Math.max(0, Number(tRet7) || 0),
+      returning30d: Math.max(0, Number(tRet30) || 0),
+      freshEventsCount: Math.max(0, Number(tEvents) || 0),
+      activeSpotsCount: Math.max(0, Number(tSpots) || 0),
+      radasCreated: Math.max(0, Number(tRadas) || 0),
+      outingsCreated: Math.max(0, Number(tOutings) || 0),
+      referralsCount: Math.max(0, Number(tRefs) || 0),
     });
     setEdit90Open(false);
   };
@@ -74,9 +92,11 @@ export function CommunityPage() {
   const openExpEdit = (exp: GrowthExperiment | null) => {
     setExTitle(exp?.title ?? '');
     setExChannel(exp?.channel ?? 'Instagram & TikTok');
+    setExAudience(exp?.audience ?? '');
+    setExImpl(exp?.implementation ?? '');
     setExHyp(exp?.hypothesis ?? '');
     setExMetric(exp?.metricToWatch ?? '');
-    setExStatus(exp?.status ?? 'Planned');
+    setExStatus(exp?.status ?? 'Not started');
     setExCamp(exp?.campaignId ?? state.campaigns[0]?.id ?? '');
     setExOutcome(exp?.outcome ?? '');
     setExpModal({ open: true, editing: exp });
@@ -88,6 +108,8 @@ export function CommunityPage() {
     const payload = {
       title: exTitle.trim(),
       channel: exChannel.trim(),
+      audience: exAudience.trim(),
+      implementation: exImpl.trim(),
       hypothesis: exHyp.trim(),
       metricToWatch: exMetric.trim(),
       status: exStatus,
@@ -130,11 +152,21 @@ export function CommunityPage() {
   };
 
   const ninetyDayRows = [
-    { label: 'Instagram followers', current: latestMetrics.instagramFollowers, immediate: state.targets.instagram, ninety: state.targets90d.instagram },
-    { label: 'TikTok followers', current: latestMetrics.tiktokFollowers, immediate: state.targets.tiktok, ninety: state.targets90d.tiktok },
-    { label: 'Registered users', current: latestMetrics.appRegistrations, immediate: state.targets.registrations, ninety: state.targets90d.registrations },
-    { label: 'Monthly active users (MAU)', current: Math.max(latestMetrics.mau, state.targets90d.currentMau), immediate: 0, ninety: state.targets90d.mau },
-    { label: 'Venue & organiser relationships', current: state.targets90d.currentVenueRelationships, immediate: 0, ninety: state.targets90d.venueRelationships },
+    { label: 'Instagram followers', current: latestMetrics.instagramFollowers, immediate: state.targets.instagram, ninety: state.targets90d.instagram, known: true },
+    { label: 'TikTok followers', current: latestMetrics.tiktokFollowers, immediate: state.targets.tiktok, ninety: state.targets90d.tiktok, known: true },
+    { label: 'Registered users', current: latestMetrics.appRegistrations, immediate: state.targets.registrations, ninety: state.targets90d.registrations, known: true },
+    { label: 'Monthly active users (MAU)', current: Math.max(latestMetrics.mau, state.targets90d.currentMau), immediate: 0, ninety: state.targets90d.mau, known: latestMetrics.mau > 0 || state.targets90d.currentMau > 0 },
+    { label: 'Venue & organiser relationships', current: state.targets90d.currentVenueRelationships, immediate: 0, ninety: state.targets90d.venueRelationships, known: true },
+  ];
+
+  const activationSupplyRows = [
+    { label: 'First meaningful action (save, Rada, outing)', current: latestMetrics.firstMeaningfulActions, target: state.targets90d.firstMeaningfulActions ?? 600 },
+    { label: 'Returning users (7-day)', current: latestMetrics.returning7d, target: state.targets90d.returning7d ?? 250 },
+    { label: 'Returning users (30-day)', current: latestMetrics.returning30d, target: state.targets90d.returning30d ?? 180 },
+    { label: 'Fresh Nairobi events live', current: latestMetrics.freshEventsCount, target: state.targets90d.freshEventsCount ?? 40 },
+    { label: 'Active spots curated', current: latestMetrics.activeSpotsCount, target: state.targets90d.activeSpotsCount ?? 80 },
+    { label: 'Radas & outings created', current: (latestMetrics.radasCreated ?? 0) + (latestMetrics.outingsCreated ?? 0) > 0 ? (latestMetrics.radasCreated ?? 0) + (latestMetrics.outingsCreated ?? 0) : undefined, target: (state.targets90d.radasCreated ?? 120) + (state.targets90d.outingsCreated ?? 60) },
+    { label: 'Referrals tracked', current: latestMetrics.referralsCount, target: state.targets90d.referralsCount ?? 100 },
   ];
 
   return (
@@ -152,6 +184,14 @@ export function CommunityPage() {
               setTVen(String(state.targets90d.venueRelationships));
               setCMau(String(state.targets90d.currentMau));
               setCVen(String(state.targets90d.currentVenueRelationships));
+              setTFirstAction(String(state.targets90d.firstMeaningfulActions ?? 600));
+              setTRet7(String(state.targets90d.returning7d ?? 250));
+              setTRet30(String(state.targets90d.returning30d ?? 180));
+              setTEvents(String(state.targets90d.freshEventsCount ?? 40));
+              setTSpots(String(state.targets90d.activeSpotsCount ?? 80));
+              setTRadas(String(state.targets90d.radasCreated ?? 120));
+              setTOutings(String(state.targets90d.outingsCreated ?? 60));
+              setTRefs(String(state.targets90d.referralsCount ?? 100));
               setEdit90Open(true);
             }}
           >
@@ -184,6 +224,26 @@ export function CommunityPage() {
               </div>
             );
           })}
+        </div>
+
+        <div className="pt-4 border-t border-[#ECEEF2] space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#626975]">Activation, Retention &amp; Supply Density (90-Day Targets)</h3>
+            <span className="text-[11px] text-[#626975]">Unmeasured telemetry stays marked Unknown until logged</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {activationSupplyRows.map((item) => (
+              <div key={item.label} className="rounded-xl bg-[#F8F9FA] border border-[#ECEEF2] p-3">
+                <div className="text-[11px] font-semibold text-[#3F444D] leading-snug">{item.label}</div>
+                <div className="mt-1.5 flex items-baseline justify-between gap-2 text-xs font-mono-num">
+                  <span className={item.current === undefined ? 'text-[#626975] italic' : 'font-bold text-[#0C0D0F]'}>
+                    {item.current === undefined ? 'Unknown' : item.current.toLocaleString()}
+                  </span>
+                  <span className="text-[#626975]">Target {item.target.toLocaleString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -220,6 +280,12 @@ export function CommunityPage() {
                   </div>
                 </div>
                 <p className="text-xs text-[#3F444D] leading-relaxed">{exp.hypothesis}</p>
+                {exp.audience && (
+                  <p className="text-xs text-[#626975]"><strong className="text-[#0C0D0F]">Audience:</strong> {exp.audience}</p>
+                )}
+                {exp.implementation && (
+                  <p className="text-xs text-[#626975] leading-relaxed"><strong className="text-[#0C0D0F]">Execution:</strong> {exp.implementation}</p>
+                )}
                 {exp.metricToWatch && (
                   <p className="text-xs text-[#626975]"><strong className="text-[#0C0D0F]">Metric:</strong> {exp.metricToWatch}</p>
                 )}
@@ -271,7 +337,7 @@ export function CommunityPage() {
       </section>
 
       {/* Modals */}
-      <Modal open={edit90Open} onClose={() => setEdit90Open(false)} title="Edit 90-day community targets" footer={<><SecondaryButton onClick={() => setEdit90Open(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="t90-form">Save</PrimaryButton></>}>
+      <Modal open={edit90Open} onClose={() => setEdit90Open(false)} title="Edit 90-day community targets" maxWidth="xl" footer={<><SecondaryButton onClick={() => setEdit90Open(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="t90-form">Save</PrimaryButton></>}>
         <form id="t90-form" onSubmit={save90d} className="grid grid-cols-2 gap-3">
           <div><FieldLabel htmlFor="t90-ig">Instagram target</FieldLabel><input id="t90-ig" type="number" min="1" value={tIg} onChange={(e) => setTIg(e.target.value)} className={inputClass} /></div>
           <div><FieldLabel htmlFor="t90-tt">TikTok target</FieldLabel><input id="t90-tt" type="number" min="1" value={tTt} onChange={(e) => setTTt(e.target.value)} className={inputClass} /></div>
@@ -280,6 +346,14 @@ export function CommunityPage() {
           <div><FieldLabel htmlFor="t90-cmau">Current MAU</FieldLabel><input id="t90-cmau" type="number" min="0" value={cMau} onChange={(e) => setCMau(e.target.value)} className={inputClass} /></div>
           <div><FieldLabel htmlFor="t90-ven">Venue/organiser target</FieldLabel><input id="t90-ven" type="number" min="1" value={tVen} onChange={(e) => setTVen(e.target.value)} className={inputClass} /></div>
           <div className="col-span-2"><FieldLabel htmlFor="t90-cven">Current active venue/organiser relationships</FieldLabel><input id="t90-cven" type="number" min="0" value={cVen} onChange={(e) => setCVen(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-fa">First meaningful actions (90d)</FieldLabel><input id="t90-fa" type="number" min="0" value={tFirstAction} onChange={(e) => setTFirstAction(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-r7">7-day returning users (90d)</FieldLabel><input id="t90-r7" type="number" min="0" value={tRet7} onChange={(e) => setTRet7(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-r30">30-day returning users (90d)</FieldLabel><input id="t90-r30" type="number" min="0" value={tRet30} onChange={(e) => setTRet30(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-ev">Fresh events target (90d)</FieldLabel><input id="t90-ev" type="number" min="0" value={tEvents} onChange={(e) => setTEvents(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-sp">Active spots target (90d)</FieldLabel><input id="t90-sp" type="number" min="0" value={tSpots} onChange={(e) => setTSpots(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-rd">Radas created target (90d)</FieldLabel><input id="t90-rd" type="number" min="0" value={tRadas} onChange={(e) => setTRadas(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-ot">Outings created target (90d)</FieldLabel><input id="t90-ot" type="number" min="0" value={tOutings} onChange={(e) => setTOutings(e.target.value)} className={inputClass} /></div>
+          <div><FieldLabel htmlFor="t90-rf">Referrals target (90d)</FieldLabel><input id="t90-rf" type="number" min="0" value={tRefs} onChange={(e) => setTRefs(e.target.value)} className={inputClass} /></div>
         </form>
       </Modal>
 
@@ -288,10 +362,14 @@ export function CommunityPage() {
           <div><FieldLabel htmlFor="ge-title" required>Experiment title</FieldLabel><input id="ge-title" value={exTitle} onChange={(e) => setExTitle(e.target.value)} className={inputClass} required /></div>
           <div className="grid grid-cols-2 gap-3">
             <div><FieldLabel htmlFor="ge-ch">Channel</FieldLabel><input id="ge-ch" value={exChannel} onChange={(e) => setExChannel(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="ge-st">Status</FieldLabel><select id="ge-st" value={exStatus} onChange={(e) => setExStatus(e.target.value as GrowthExperiment['status'])} className={inputClass}><option value="Planned">Planned</option><option value="Running">Running</option><option value="Completed">Completed</option><option value="Paused">Paused</option></select></div>
+            <div><FieldLabel htmlFor="ge-st">Status</FieldLabel><select id="ge-st" value={exStatus} onChange={(e) => setExStatus(e.target.value as GrowthExperiment['status'])} className={inputClass}><option value="Not started">Not started</option><option value="Planned">Planned</option><option value="Running">Running</option><option value="Completed">Completed</option><option value="Paused">Paused</option></select></div>
           </div>
-          <div><FieldLabel htmlFor="ge-camp">Linked campaign</FieldLabel><select id="ge-camp" value={exCamp} onChange={(e) => setExCamp(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><FieldLabel htmlFor="ge-aud">Target audience</FieldLabel><input id="ge-aud" value={exAudience} onChange={(e) => setExAudience(e.target.value)} placeholder="e.g. Nairobi campus groups" className={inputClass} /></div>
+            <div><FieldLabel htmlFor="ge-camp">Linked campaign</FieldLabel><select id="ge-camp" value={exCamp} onChange={(e) => setExCamp(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+          </div>
           <div><FieldLabel htmlFor="ge-hyp">Hypothesis</FieldLabel><textarea id="ge-hyp" value={exHyp} onChange={(e) => setExHyp(e.target.value)} className={textareaClass} /></div>
+          <div><FieldLabel htmlFor="ge-imp">Implementation plan</FieldLabel><textarea id="ge-imp" value={exImpl} onChange={(e) => setExImpl(e.target.value)} placeholder="How to run this test manually" className={textareaClass} /></div>
           <div><FieldLabel htmlFor="ge-met">Metric to watch</FieldLabel><input id="ge-met" value={exMetric} onChange={(e) => setExMetric(e.target.value)} className={inputClass} /></div>
           <div><FieldLabel htmlFor="ge-out">Outcome / learning</FieldLabel><textarea id="ge-out" value={exOutcome} onChange={(e) => setExOutcome(e.target.value)} className={textareaClass} /></div>
         </form>
