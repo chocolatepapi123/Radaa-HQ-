@@ -1,0 +1,6 @@
+{
+  "name": "Radaa Growth HQ",
+  "description": "Founder's growth operating system for Radaa — Your City, Your Move.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
