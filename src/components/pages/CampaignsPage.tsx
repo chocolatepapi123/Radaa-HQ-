@@ -31,6 +31,7 @@ export function CampaignsPage() {
   const [name, setName] = useState('');
   const [isSignature, setIsSignature] = useState(false);
   const [objective, setObjective] = useState('');
+  const [concept, setConcept] = useState('');
   const [description, setDescription] = useState('');
   const [audience, setAudience] = useState('');
   const [platforms, setPlatforms] = useState<Platform[]>(['Instagram', 'TikTok']);
@@ -38,18 +39,22 @@ export function CampaignsPage() {
   const [endDate, setEndDate] = useState(getTodayISO());
   const [budget, setBudget] = useState('0');
   const [status, setStatus] = useState<CampaignStatus>('Planned');
+  const [projectId, setProjectId] = useState('');
   const [goalsText, setGoalsText] = useState('');
   const [deliverablesText, setDeliverablesText] = useState('');
   const [marketingPlan, setMarketingPlan] = useState('');
+  const [creativeDirection, setCreativeDirection] = useState('');
   const [mixText, setMixText] = useState('Discovery:40\nRelatable / Social:30\nProduct Education:20\nPromotional:10');
   const [perfNotes, setPerfNotes] = useState('');
   const [resultsSummary, setResultsSummary] = useState('');
+  const [lessonsLearned, setLessonsLearned] = useState('');
 
   const openCreate = () => {
     setEditing(null);
     setName('');
     setIsSignature(tab === 'signature');
     setObjective('');
+    setConcept('');
     setDescription('');
     setAudience('');
     setPlatforms(['Instagram', 'TikTok', 'X']);
@@ -57,12 +62,15 @@ export function CampaignsPage() {
     setEndDate(getTodayISO());
     setBudget('0');
     setStatus('Planned');
+    setProjectId('');
     setGoalsText('');
     setDeliverablesText('');
     setMarketingPlan('');
+    setCreativeDirection('');
     setMixText('Discovery:40\nRelatable / Social:30\nProduct Education:20\nPromotional:10');
     setPerfNotes('');
     setResultsSummary('');
+    setLessonsLearned('');
     setModalOpen(true);
   };
 
@@ -79,6 +87,7 @@ export function CampaignsPage() {
     setName(camp.name);
     setIsSignature(Boolean(camp.isSignature));
     setObjective(camp.objective);
+    setConcept(camp.concept || '');
     setDescription(camp.description);
     setAudience(camp.targetAudience);
     setPlatforms(camp.platforms);
@@ -86,12 +95,15 @@ export function CampaignsPage() {
     setEndDate(camp.endDate);
     setBudget(String(camp.budget));
     setStatus(camp.status);
+    setProjectId(camp.projectId || '');
     setGoalsText(camp.goals.join('\n'));
     setDeliverablesText((camp.deliverables || []).join('\n'));
     setMarketingPlan(camp.marketingPlan || '');
+    setCreativeDirection(camp.creativeDirection || '');
     setMixText(camp.contentMix.map((m) => `${m.label}:${m.percentage}`).join('\n'));
     setPerfNotes(camp.performanceNotes);
     setResultsSummary(camp.resultsSummary || '');
+    setLessonsLearned(camp.lessonsLearned || '');
     setModalOpen(true);
   };
 
@@ -102,6 +114,7 @@ export function CampaignsPage() {
       name: name.trim(),
       isSignature,
       objective: objective.trim(),
+      concept: concept.trim(),
       description: description.trim(),
       targetAudience: audience.trim(),
       platforms: platforms.length > 0 ? platforms : (['Instagram'] as Platform[]),
@@ -109,9 +122,11 @@ export function CampaignsPage() {
       endDate,
       budget: Math.max(0, Number(budget) || 0),
       status,
+      projectId,
       goals: goalsText.split('\n').map((s) => s.trim()).filter(Boolean),
       deliverables: deliverablesText.split('\n').map((s) => s.trim()).filter(Boolean),
       marketingPlan: marketingPlan.trim(),
+      creativeDirection: creativeDirection.trim(),
       partnerIds: editing?.partnerIds ?? [],
       contentMix: mixText
         .split('\n')
@@ -122,6 +137,7 @@ export function CampaignsPage() {
         .filter((m) => m.label.length > 0),
       performanceNotes: perfNotes.trim(),
       resultsSummary: resultsSummary.trim(),
+      lessonsLearned: lessonsLearned.trim(),
     };
     if (editing) updateCampaign(editing.id, payload);
     else addCampaign(payload);
@@ -264,10 +280,24 @@ export function CampaignsPage() {
                 <p className="text-sm text-[#3F444D] leading-relaxed">{live.objective}</p>
               </div>
 
+              {live.concept && (
+                <div>
+                  <div className="text-xs font-bold text-[#0C0D0F] mb-1">Concept</div>
+                  <p className="text-sm text-[#3F444D] leading-relaxed">{live.concept}</p>
+                </div>
+              )}
+
               {live.marketingPlan && (
                 <div>
                   <div className="text-xs font-bold text-[#0C0D0F] mb-1">Marketing plan</div>
                   <p className="text-sm text-[#3F444D] leading-relaxed">{live.marketingPlan}</p>
+                </div>
+              )}
+
+              {live.creativeDirection && (
+                <div>
+                  <div className="text-xs font-bold text-[#0C0D0F] mb-1">Creative direction</div>
+                  <p className="text-sm text-[#3F444D] leading-relaxed">{live.creativeDirection}</p>
                 </div>
               )}
 
@@ -285,7 +315,7 @@ export function CampaignsPage() {
                   <div className="text-xs font-bold text-[#0C0D0F]">Linked tasks ({linkedTasks.length})</div>
                   <button
                     type="button"
-                    onClick={() => addTask({ title: `Plan deliverable for ${live.name}`, status: 'Open', priority: 'Medium', dueDate: live.startDate || getTodayISO(), campaignId: live.id, featureId: '', contentId: '', partnerId: '', project: live.name, subtasks: [], notes: '' })}
+                    onClick={() => addTask({ title: `Plan deliverable for ${live.name}`, status: 'Open', priority: 'Medium', dueDate: live.startDate || getTodayISO(), campaignId: live.id, featureId: '', contentId: '', partnerId: '', projectId: live.projectId || '', department: 'Growth & Marketing', project: live.name, subtasks: [], notes: '' })}
                     className="text-xs font-semibold text-[var(--brand-accent)] hover:underline cursor-pointer"
                   >
                     + Quick task
@@ -328,9 +358,10 @@ export function CampaignsPage() {
                 </div>
               </div>
 
-              {(live.resultsSummary || live.performanceNotes) && (
+              {(live.resultsSummary || live.performanceNotes || live.lessonsLearned) && (
                 <div className="bg-[#F8F9FA] rounded-lg p-3 text-xs text-[#3F444D] space-y-1">
                   {live.resultsSummary && <div><strong className="text-[#0C0D0F]">Results:</strong> {live.resultsSummary}</div>}
+                  {live.lessonsLearned && <div><strong className="text-[#0C0D0F]">Lessons learned:</strong> {live.lessonsLearned}</div>}
                   {live.performanceNotes && <div><strong className="text-[#0C0D0F]">Notes:</strong> {live.performanceNotes}</div>}
                 </div>
               )}
@@ -348,6 +379,16 @@ export function CampaignsPage() {
             Mark as signature experience / flagship initiative
           </label>
           <div><FieldLabel htmlFor="cp-o">Objective</FieldLabel><textarea id="cp-o" value={objective} onChange={(e) => setObjective(e.target.value)} className={textareaClass} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><FieldLabel htmlFor="cp-con">Concept / theme</FieldLabel><input id="cp-con" value={concept} onChange={(e) => setConcept(e.target.value)} className={inputClass} /></div>
+            <div>
+              <FieldLabel htmlFor="cp-proj">Linked project</FieldLabel>
+              <select id="cp-proj" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={inputClass}>
+                <option value="">None</option>
+                {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div><FieldLabel htmlFor="cp-s">Start</FieldLabel><input id="cp-s" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="cp-e">End</FieldLabel><input id="cp-e" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} /></div>
@@ -362,12 +403,18 @@ export function CampaignsPage() {
               ))}
             </div>
           </div>
-          <div><FieldLabel htmlFor="cp-mp">Marketing plan</FieldLabel><textarea id="cp-mp" value={marketingPlan} onChange={(e) => setMarketingPlan(e.target.value)} className={textareaClass} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><FieldLabel htmlFor="cp-mp">Marketing plan</FieldLabel><textarea id="cp-mp" value={marketingPlan} onChange={(e) => setMarketingPlan(e.target.value)} className={textareaClass} /></div>
+            <div><FieldLabel htmlFor="cp-cd">Creative direction</FieldLabel><textarea id="cp-cd" value={creativeDirection} onChange={(e) => setCreativeDirection(e.target.value)} className={textareaClass} /></div>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><FieldLabel htmlFor="cp-del">Deliverables (one per line)</FieldLabel><textarea id="cp-del" value={deliverablesText} onChange={(e) => setDeliverablesText(e.target.value)} className={textareaClass} /></div>
             <div><FieldLabel htmlFor="cp-g">Goals (one per line)</FieldLabel><textarea id="cp-g" value={goalsText} onChange={(e) => setGoalsText(e.target.value)} className={textareaClass} /></div>
           </div>
-          <div><FieldLabel htmlFor="cp-res">Results summary</FieldLabel><textarea id="cp-res" value={resultsSummary} onChange={(e) => setResultsSummary(e.target.value)} className={textareaClass} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><FieldLabel htmlFor="cp-res">Results summary</FieldLabel><textarea id="cp-res" value={resultsSummary} onChange={(e) => setResultsSummary(e.target.value)} className={textareaClass} /></div>
+            <div><FieldLabel htmlFor="cp-ll">Lessons learned</FieldLabel><textarea id="cp-ll" value={lessonsLearned} onChange={(e) => setLessonsLearned(e.target.value)} className={textareaClass} /></div>
+          </div>
           <div><FieldLabel htmlFor="cp-notes">Notes</FieldLabel><textarea id="cp-notes" value={perfNotes} onChange={(e) => setPerfNotes(e.target.value)} className={textareaClass} /></div>
         </form>
       </Modal>

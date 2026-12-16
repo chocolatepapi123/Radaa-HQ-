@@ -1,7 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bug, CheckCircle2, Layers, MessageSquare, Plus, Trash2 } from 'lucide-react';
+import { Bug, Edit3, Layers, MessageSquare, Package, Plus, Trash2 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { BugSeverity, FeatureStage, PriorityLevel, ProductArea, ProductBug, ProductFeature, UserFeedback } from '../../types/growth';
+import type {
+  BugSeverity,
+  FeatureStage,
+  PriorityLevel,
+  ProductArea,
+  ProductBug,
+  ProductFeature,
+  ProductRelease,
+  UserFeedback,
+} from '../../types/growth';
 import { formatShortDate, getTodayISO } from '../../utils/dates';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
@@ -17,10 +26,23 @@ import {
   textareaClass,
 } from '../ui/Primitives';
 
-const AREAS: ProductArea[] = ['Discovery', 'Social', 'Events', 'Business', 'Experiences'];
+const AREAS: ProductArea[] = [
+  'Discovery',
+  'Social',
+  'Events',
+  'Spots',
+  'Radas',
+  'Outings',
+  'Groups',
+  'Chat',
+  'Dates',
+  'Vault',
+  'Business',
+  'Experiences',
+];
 const STAGES: FeatureStage[] = ['Backlog', 'Scoping', 'In development', 'Testing', 'Released'];
 
-type ProductTab = 'features' | 'bugs' | 'feedback';
+type ProductTab = 'features' | 'releases' | 'bugs' | 'feedback';
 
 export function ProductPage() {
   const {
@@ -34,6 +56,9 @@ export function ProductPage() {
     addFeedback,
     updateFeedback,
     deleteFeedback,
+    addRelease,
+    updateRelease,
+    deleteRelease,
     addTask,
     showToast,
     quickCreate,
@@ -67,7 +92,16 @@ export function ProductPage() {
   const [fbPrio, setFbPrio] = useState<PriorityLevel>('Medium');
   const [fbSummary, setFbSummary] = useState('');
 
-  const [deleteTarget, setDeleteTarget] = useState<{ type: 'feature' | 'bug' | 'feedback'; id: string; label: string } | null>(null);
+  // Release modal
+  const [relModal, setRelModal] = useState<{ open: boolean; editing: ProductRelease | null }>({ open: false, editing: null });
+  const [rVersion, setRVersion] = useState('v1.0');
+  const [rTitle, setRTitle] = useState('');
+  const [rTarget, setRTarget] = useState('');
+  const [rStatus, setRStatus] = useState<ProductRelease['status']>('Planned');
+  const [rFeatureIds, setRFeatureIds] = useState<string[]>([]);
+  const [rNotes, setRNotes] = useState('');
+
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'feature' | 'release' | 'bug' | 'feedback'; id: string; label: string } | null>(null);
 
   const openCreateFeature = () => {
     setFName('');
@@ -132,6 +166,42 @@ export function ProductPage() {
     setFbModalOpen(false);
   };
 
+  const openCreateRelease = () => {
+    setRVersion('v1.3');
+    setRTitle('');
+    setRTarget(getTodayISO());
+    setRStatus('Planned');
+    setRFeatureIds([]);
+    setRNotes('');
+    setRelModal({ open: true, editing: null });
+  };
+
+  const openEditRelease = (r: ProductRelease) => {
+    setRVersion(r.version);
+    setRTitle(r.title);
+    setRTarget(r.targetDate);
+    setRStatus(r.status);
+    setRFeatureIds(r.featureIds || []);
+    setRNotes(r.notes);
+    setRelModal({ open: true, editing: r });
+  };
+
+  const saveRelease = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rVersion.trim() || !rTitle.trim()) return;
+    const payload = {
+      version: rVersion.trim(),
+      title: rTitle.trim(),
+      targetDate: rTarget,
+      status: rStatus,
+      featureIds: rFeatureIds,
+      notes: rNotes.trim(),
+    };
+    if (relModal.editing) updateRelease(relModal.editing.id, payload);
+    else addRelease(payload);
+    setRelModal({ open: false, editing: null });
+  };
+
   const createDevTaskForFeature = (f: ProductFeature) => {
     addTask({
       title: `Build: ${f.name}`,
@@ -142,6 +212,7 @@ export function ProductPage() {
       featureId: f.id,
       contentId: '',
       partnerId: '',
+      department: 'Product & Tech',
       project: `Product · ${f.area}`,
       subtasks: [],
       notes: f.description,
@@ -155,7 +226,6 @@ export function ProductPage() {
   );
 
   const openBugsCount = state.productBugs.filter((b) => b.status !== 'Resolved').length;
-  const releasedCount = state.productFeatures.filter((f) => f.stage === 'Released').length;
   const inDevCount = state.productFeatures.filter((f) => f.stage === 'In development' || f.stage === 'Testing').length;
 
   return (
@@ -172,6 +242,10 @@ export function ProductPage() {
             <PrimaryButton onClick={() => setFbModalOpen(true)}>
               <Plus className="w-4 h-4" /> Add feedback
             </PrimaryButton>
+          ) : tab === 'releases' ? (
+            <PrimaryButton onClick={openCreateRelease}>
+              <Plus className="w-4 h-4" /> New release
+            </PrimaryButton>
           ) : (
             <PrimaryButton onClick={openCreateFeature}>
               <Plus className="w-4 h-4" /> Add feature
@@ -184,31 +258,34 @@ export function ProductPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiTile label="Total features" value={state.productFeatures.length} icon={<Layers className="w-4 h-4" />} />
         <KpiTile label="In dev / testing" value={inDevCount} tone="accent" icon={<Layers className="w-4 h-4" />} />
-        <KpiTile label="Released" value={releasedCount} tone="positive" icon={<CheckCircle2 className="w-4 h-4" />} />
+        <KpiTile label="Releases" value={state.productReleases.length} tone="positive" icon={<Package className="w-4 h-4" />} />
         <KpiTile label="Open bugs" value={openBugsCount} tone={openBugsCount > 0 ? 'danger' : 'neutral'} icon={<Bug className="w-4 h-4" />} />
       </div>
 
       {/* Tabs + Ecosystem filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 bg-[#E9ECF1] rounded-xl w-fit">
-          {(
-            [
-              { id: 'features', label: 'Roadmap & Backlog' },
-              { id: 'bugs', label: `Bugs (${openBugsCount})` },
-              { id: 'feedback', label: `Feedback (${state.userFeedback.length})` },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                tab === t.id ? 'bg-white text-[#0C0D0F] shadow-sm' : 'text-[#3F444D]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+        <div className="overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#E9ECF1] rounded-xl min-w-max">
+            {(
+              [
+                { id: 'features', label: 'Roadmap & Backlog' },
+                { id: 'releases', label: `Releases (${state.productReleases.length})` },
+                { id: 'bugs', label: `Bugs (${openBugsCount})` },
+                { id: 'feedback', label: `Feedback (${state.userFeedback.length})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                  tab === t.id ? 'bg-white text-[#0C0D0F] shadow-sm' : 'text-[#3F444D]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {tab === 'features' && (
@@ -296,6 +373,65 @@ export function ProductPage() {
                         Edit
                       </button>
                     </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {tab === 'releases' && (
+        state.productReleases.length === 0 ? (
+          <EmptyState
+            title="No product releases planned"
+            description="Group product features into versioned milestones with target release dates."
+            action={<PrimaryButton onClick={openCreateRelease}>New release</PrimaryButton>}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {state.productReleases.map((rel) => {
+              const relFeatures = state.productFeatures.filter((f) => rel.featureIds.includes(f.id));
+              return (
+                <article key={rel.id} className="surface-card p-4 sm:p-5 flex flex-col gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs flex items-center gap-2 text-[#6A707C]">
+                        <span className="font-mono-num font-bold text-[var(--brand-accent)]">{rel.version}</span>
+                        <span aria-hidden="true">·</span>
+                        <StatusText
+                          label={rel.status}
+                          tone={rel.status === 'Released' ? 'positive' : rel.status === 'In progress' ? 'accent' : 'neutral'}
+                        />
+                        {rel.targetDate && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono-num">{formatShortDate(rel.targetDate)}</span>
+                          </>
+                        )}
+                      </div>
+                      <h3 className="text-base font-bold text-[#111318] mt-1">{rel.title}</h3>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button type="button" onClick={() => openEditRelease(rel)} aria-label={`Edit ${rel.version}`} className="p-1.5 text-[#6A707C] hover:text-[#111318] cursor-pointer"><Edit3 className="w-4 h-4" /></button>
+                      <button type="button" onClick={() => setDeleteTarget({ type: 'release', id: rel.id, label: `${rel.version} ${rel.title}` })} aria-label={`Delete ${rel.version}`} className="p-1.5 text-[#6A707C] hover:text-red-700 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                    </div>
+                  </div>
+                  {rel.notes && <p className="text-xs text-[#3E434E] leading-relaxed">{rel.notes}</p>}
+                  <div className="pt-2 border-t border-[#ECEEF2] text-xs">
+                    <div className="font-semibold text-[#111318] mb-1">Included features ({relFeatures.length})</div>
+                    {relFeatures.length === 0 ? (
+                      <span className="text-[#6A707C]">No features linked yet.</span>
+                    ) : (
+                      <ul className="space-y-1 text-[#3E434E]">
+                        {relFeatures.map((rf) => (
+                          <li key={rf.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate">• {rf.name}</span>
+                            <span className="text-[11px] text-[#6A707C] shrink-0">{rf.stage}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </article>
               );
@@ -410,12 +546,43 @@ export function ProductPage() {
         </form>
       </Modal>
 
+      <Modal open={relModal.open} onClose={() => setRelModal({ open: false, editing: null })} title={relModal.editing ? 'Edit release' : 'New release'} footer={<><SecondaryButton onClick={() => setRelModal({ open: false, editing: null })}>Cancel</SecondaryButton><PrimaryButton type="submit" form="rel-form">Save Release</PrimaryButton></>}>
+        <form id="rel-form" onSubmit={saveRelease} className="space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            <div><FieldLabel htmlFor="r-ver" required>Version</FieldLabel><input id="r-ver" value={rVersion} onChange={(e) => setRVersion(e.target.value)} className={inputClass} required /></div>
+            <div><FieldLabel htmlFor="r-st">Status</FieldLabel><select id="r-st" value={rStatus} onChange={(e) => setRStatus(e.target.value as ProductRelease['status'])} className={inputClass}><option value="Planned">Planned</option><option value="In progress">In progress</option><option value="Testing">Testing</option><option value="Released">Released</option></select></div>
+            <div><FieldLabel htmlFor="r-dt">Target date</FieldLabel><input id="r-dt" type="date" value={rTarget} onChange={(e) => setRTarget(e.target.value)} className={inputClass} /></div>
+          </div>
+          <div><FieldLabel htmlFor="r-title" required>Release title</FieldLabel><input id="r-title" value={rTitle} onChange={(e) => setRTitle(e.target.value)} className={inputClass} required /></div>
+          {state.productFeatures.length > 0 && (
+            <div>
+              <FieldLabel>Linked features</FieldLabel>
+              <div className="flex flex-wrap gap-2 mt-1 max-h-32 overflow-y-auto">
+                {state.productFeatures.map((f) => (
+                  <label key={f.id} className="inline-flex items-center gap-1.5 text-xs bg-[#F5F6FA] px-2.5 py-1.5 rounded-lg cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={rFeatureIds.includes(f.id)}
+                      onChange={() => setRFeatureIds((prev) => (prev.includes(f.id) ? prev.filter((id) => id !== f.id) : [...prev, f.id]))}
+                      className="accent-[var(--brand-accent)]"
+                    />
+                    <span>{f.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          <div><FieldLabel htmlFor="r-notes">Release notes</FieldLabel><textarea id="r-notes" value={rNotes} onChange={(e) => setRNotes(e.target.value)} className={textareaClass} /></div>
+        </form>
+      </Modal>
+
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => {
           if (!deleteTarget) return;
           if (deleteTarget.type === 'feature') deleteFeature(deleteTarget.id);
+          if (deleteTarget.type === 'release') deleteRelease(deleteTarget.id);
           if (deleteTarget.type === 'bug') deleteBug(deleteTarget.id);
           if (deleteTarget.type === 'feedback') deleteFeedback(deleteTarget.id);
           setDeleteTarget(null);

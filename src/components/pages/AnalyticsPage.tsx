@@ -248,7 +248,7 @@ export function AnalyticsPage() {
       <section className="bg-white border border-[#E3E6EB] rounded-xl p-5">
         <h2 className="text-base font-bold text-[#0C0D0F] pb-3 border-b border-[#ECEEF2]">Growth experiments measured</h2>
         {state.experiments.length === 0 ? (
-          <p className="py-4 text-sm text-[#626975]">Add experiments in Community & Growth to track learnings alongside metrics.</p>
+          <p className="py-4 text-sm text-[#626975]">Add experiments in Community &amp; Growth to track learnings alongside metrics.</p>
         ) : (
           <div className="divide-y divide-[#ECEEF2]">
             {state.experiments.map((exp) => (
@@ -262,6 +262,67 @@ export function AnalyticsPage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Company Execution: Projects, OKRs & Releases */}
+      <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-[#ECEEF2]">
+          <h2 className="text-base font-bold text-[#0C0D0F]">Execution &amp; Strategic Objectives Snapshot</h2>
+          <span className="text-xs text-[#626975]">
+            {state.projects.filter((p) => !p.archived).length} active projects · {(state.strategy.objectives ?? []).length} OKRs · {state.productReleases.length} releases
+          </span>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#626975]">Active projects</h3>
+            {state.projects.filter((p) => !p.archived).length === 0 ? (
+              <p className="text-xs text-[#626975]">No active projects recorded yet.</p>
+            ) : (
+              state.projects
+                .filter((p) => !p.archived)
+                .map((proj) => {
+                  const linked = state.tasks.filter((t) => t.projectId === proj.id);
+                  const doneTasks = linked.filter((t) => t.status === 'Completed').length;
+                  const doneMs = proj.milestones.filter((m) => m.done).length;
+                  const total = linked.length + proj.milestones.length;
+                  const pct = total > 0 ? Math.round(((doneTasks + doneMs) / total) * 100) : 0;
+                  return (
+                    <div key={proj.id} className="space-y-1">
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#0C0D0F] truncate">{proj.name}</span>
+                        <span className="font-mono-num text-[#3F444D] shrink-0">
+                          {proj.status} · {pct}%
+                        </span>
+                      </div>
+                      <ProgressBar value={pct} max={100} />
+                    </div>
+                  );
+                })
+            )}
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#626975]">Strategic Objectives &amp; Releases</h3>
+            {(state.strategy.objectives ?? []).map((obj) => (
+              <div key={obj.id} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#0C0D0F] truncate">{obj.objective}</span>
+                  <span className="font-mono-num text-[#3F444D] shrink-0">{obj.progress}%</span>
+                </div>
+                <ProgressBar value={obj.progress} max={100} />
+              </div>
+            ))}
+            {state.productReleases.length > 0 && (
+              <div className="pt-2 border-t border-[#ECEEF2] flex flex-wrap gap-2">
+                {state.productReleases.map((rel) => (
+                  <span key={rel.id} className="text-[11px] font-medium text-[#3F444D] bg-[#F5F6FA] px-2.5 py-1 rounded-lg">
+                    {rel.version} · {rel.status}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Historical Entries */}

@@ -398,13 +398,34 @@ export function SettingsPage() {
             Download spreadsheet-ready tables from individual RADAA HQ departments.
           </p>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          <SecondaryButton
+            onClick={() =>
+              downloadCsv(
+                'radaa-projects.csv',
+                ['Name', 'Department', 'Status', 'Priority', 'End Date', 'Milestones Done', 'Total Milestones', 'Description'],
+                state.projects.map((p) => [
+                  p.name,
+                  p.department,
+                  p.status,
+                  p.priority,
+                  p.endDate,
+                  p.milestones.filter((m) => m.done).length,
+                  p.milestones.length,
+                  p.description,
+                ])
+              )
+            }
+          >
+            <Download className="w-3.5 h-3.5" />
+            Projects
+          </SecondaryButton>
           <SecondaryButton
             onClick={() =>
               downloadCsv(
                 'radaa-content.csv',
-                ['Title', 'Platform', 'Format', 'Category', 'Status', 'Priority', 'Planned Date', 'Hook'],
-                state.content.map((c) => [c.title, c.platform, c.format, c.category, c.status, c.priority, c.plannedDate, c.hook])
+                ['Title', 'Platform', 'Format', 'Category', 'Status', 'Approval', 'Priority', 'Planned Date', 'Hook'],
+                state.content.map((c) => [c.title, c.platform, c.format, c.category, c.status, c.approvalStatus ?? 'Pending', c.priority, c.plannedDate, c.hook])
               )
             }
           >
@@ -415,8 +436,8 @@ export function SettingsPage() {
             onClick={() =>
               downloadCsv(
                 'radaa-tasks.csv',
-                ['Title', 'Status', 'Priority', 'Due Date', 'Project', 'Notes'],
-                state.tasks.map((t) => [t.title, t.status, t.priority, t.dueDate, t.project, t.notes])
+                ['Title', 'Status', 'Priority', 'Due Date', 'Department', 'Project', 'Notes'],
+                state.tasks.map((t) => [t.title, t.status, t.priority, t.dueDate, t.department || '', t.project, t.notes])
               )
             }
           >
@@ -488,7 +509,15 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+          <div className="p-3 rounded-lg bg-[#F4F5F7]">
+            <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">{state.projects.length}</div>
+            <div className="text-[11px] text-[#626975]">Projects</div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#F4F5F7]">
+            <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">{(state.strategy.objectives ?? []).length}</div>
+            <div className="text-[11px] text-[#626975]">OKRs</div>
+          </div>
           <div className="p-3 rounded-lg bg-[#F4F5F7]">
             <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">{state.content.length}</div>
             <div className="text-[11px] text-[#626975]">Content items</div>

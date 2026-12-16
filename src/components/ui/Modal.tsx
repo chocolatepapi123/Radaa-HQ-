@@ -50,7 +50,7 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${widthClass} max-h-[92dvh] sm:max-h-[88dvh] bg-white rounded-t-2xl sm:rounded-xl border border-[#E4E4E0] shadow-xl flex flex-col overflow-hidden`}
+        className={`w-full ${widthClass} max-h-[92dvh] sm:max-h-[88dvh] bg-white rounded-t-2xl sm:rounded-xl border border-[#E4E4E0] shadow-xl flex flex-col overflow-hidden animate-sheet-up`}
       >
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1 rounded-full bg-zinc-300" aria-hidden="true" />

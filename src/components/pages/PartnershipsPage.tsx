@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   CheckCircle2,
   Download,
   Edit3,
@@ -35,6 +36,7 @@ const STAGES: PartnerStage[] = [
   'Negotiating',
   'Confirmed',
   'Declined',
+  'Archived',
 ];
 
 export function PartnershipsPage() {
@@ -146,18 +148,21 @@ export function PartnershipsPage() {
   };
 
   const counts = useMemo(() => ({
-    all: state.partnerships.length,
+    all: state.partnerships.filter((p) => p.stage !== 'Archived').length,
     prospects: state.partnerships.filter((p) => p.stage === 'Prospect' || p.stage === 'Researching').length,
     active: state.partnerships.filter((p) => p.stage === 'Contacted' || p.stage === 'Conversation started' || p.stage === 'Negotiating').length,
     confirmed: state.partnerships.filter((p) => p.stage === 'Confirmed').length,
+    archived: state.partnerships.filter((p) => p.stage === 'Archived').length,
   }), [state.partnerships]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return state.partnerships.filter((p) => {
-      if (stageFilter === 'Active') {
+      if (stageFilter === 'All') {
+        if (p.stage === 'Archived') return false;
+      } else if (stageFilter === 'Active') {
         if (!['Contacted', 'Conversation started', 'Negotiating'].includes(p.stage)) return false;
-      } else if (stageFilter !== 'All' && p.stage !== stageFilter) {
+      } else if (p.stage !== stageFilter) {
         return false;
       }
       if (q) {
@@ -210,12 +215,13 @@ export function PartnershipsPage() {
 
       {/* CRM Lite 3-Column Quick Tiles (exact Screenshot 2 style) */}
       <section className="surface-card p-4">
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
           {[
             { label: 'All Contacts', count: counts.all, icon: PhoneCall, well: 'bg-[#EFF6FF] text-[#2563EB]', filter: 'All' as const },
             { label: 'Prospects', count: counts.prospects, icon: Users, well: 'bg-[#FFF3EC] text-[#E85000]', filter: 'Prospect' as const },
             { label: 'Active Talks', count: counts.active, icon: MessageSquare, well: 'bg-[#FFFBEB] text-[#D97706]', filter: 'Active' as const },
             { label: 'Confirmed', count: counts.confirmed, icon: CheckCircle2, well: 'bg-[#ECFDF5] text-[#059669]', filter: 'Confirmed' as const },
+            { label: 'Archived', count: counts.archived, icon: Archive, well: 'bg-[#F3F4F6] text-[#6A707C]', filter: 'Archived' as const },
             { label: 'New Lead', count: '+', icon: Plus, well: 'bg-[#F5F3FF] text-[#7C3AED]', action: openCreate },
           ].map((tile) => {
             const Icon = tile.icon;
@@ -276,7 +282,7 @@ export function PartnershipsPage() {
         <>
           <div className="md:hidden space-y-3">
             {filtered.map((p) => {
-              const followOverdue = p.nextFollowUp && p.stage !== 'Confirmed' && p.stage !== 'Declined' && isOverdue(p.nextFollowUp);
+              const followOverdue = p.nextFollowUp && p.stage !== 'Confirmed' && p.stage !== 'Declined' && p.stage !== 'Archived' && isOverdue(p.nextFollowUp);
               return (
                 <article key={p.id} className="surface-card p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
@@ -324,7 +330,7 @@ export function PartnershipsPage() {
               <tbody className="divide-y divide-[#ECEEF2] text-sm">
                 {filtered.map((p) => {
                   const camp = state.campaigns.find((c) => c.id === p.campaignId);
-                  const followOverdue = p.nextFollowUp && p.stage !== 'Confirmed' && p.stage !== 'Declined' && isOverdue(p.nextFollowUp);
+                  const followOverdue = p.nextFollowUp && p.stage !== 'Confirmed' && p.stage !== 'Declined' && p.stage !== 'Archived' && isOverdue(p.nextFollowUp);
                   return (
                     <tr key={p.id} className="hover:bg-[#FAFBFD]">
                       <td className="py-3 px-4">

@@ -56,7 +56,20 @@ import {
   StatusText,
 } from '../ui/Primitives';
 
-const PRODUCT_AREAS: ProductArea[] = ['Discovery', 'Social', 'Events', 'Business', 'Experiences'];
+const PRODUCT_AREAS: ProductArea[] = [
+  'Discovery',
+  'Social',
+  'Events',
+  'Spots',
+  'Radas',
+  'Outings',
+  'Groups',
+  'Chat',
+  'Dates',
+  'Vault',
+  'Business',
+  'Experiences',
+];
 
 function formatKes(amount: number): string {
   return `KES ${amount.toLocaleString('en-KE')}`;
@@ -165,6 +178,11 @@ export function DashboardPage() {
     [state.campaigns]
   );
 
+  const activeProjects = useMemo(
+    () => state.projects.filter((p) => !p.archived && p.status !== 'Completed'),
+    [state.projects]
+  );
+
   const openTasks = useMemo(() => state.tasks.filter((t) => t.status !== 'Completed'), [state.tasks]);
 
   const overdueCount = useMemo(
@@ -224,16 +242,15 @@ export function DashboardPage() {
     [state.productBugs]
   );
 
-  const areaStats = useMemo(
-    () =>
-      PRODUCT_AREAS.map((area) => {
-        const items = state.productFeatures.filter((f) => f.area === area);
-        const released = items.filter((f) => f.stage === 'Released').length;
-        const active = items.filter((f) => f.stage === 'In development' || f.stage === 'Testing').length;
-        return { area, total: items.length, released, active };
-      }),
-    [state.productFeatures]
-  );
+  const areaStats = useMemo(() => {
+    const core = new Set<ProductArea>(['Discovery', 'Social', 'Events', 'Radas', 'Business', 'Experiences']);
+    return PRODUCT_AREAS.map((area) => {
+      const items = state.productFeatures.filter((f) => f.area === area);
+      const released = items.filter((f) => f.stage === 'Released').length;
+      const active = items.filter((f) => f.stage === 'In development' || f.stage === 'Testing').length;
+      return { area, total: items.length, released, active };
+    }).filter((row) => row.total > 0 || core.has(row.area));
+  }, [state.productFeatures]);
 
   const businessSummary = useMemo(() => {
     const actual = state.revenueStreams.reduce((sum, s) => sum + (s.actualTotal || 0), 0);
@@ -502,9 +519,9 @@ export function DashboardPage() {
                     <CheckSquare className="w-5 h-5" />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-[#111318] leading-tight">Tasks &amp; Ops</div>
+                    <div className="text-sm font-bold text-[#111318] leading-tight">Projects &amp; Tasks</div>
                     <div className="text-[11px] text-[#6A707C] mt-0.5 truncate">
-                      {openTasks.length} open · {overdueCount} overdue
+                      {activeProjects.length} projects · {openTasks.length} open · {overdueCount} overdue
                     </div>
                   </div>
                 </div>
@@ -601,12 +618,12 @@ export function DashboardPage() {
 
       case 'tasks':
         return (
-          <section key={id} className="surface-card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3 mb-2">
+          <section key={id} className="surface-card p-4 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-[17px] font-bold text-[#111318]">Recent Tasks</h2>
+                <h2 className="text-[17px] font-bold text-[#111318]">Projects, OKRs &amp; Tasks</h2>
                 <p className="text-xs text-[#6A707C] mt-0.5">
-                  {openTasks.length} open · {overdueCount} overdue
+                  {activeProjects.length} active projects · {openTasks.length} open tasks · {overdueCount} overdue
                 </p>
               </div>
               <button
@@ -617,8 +634,66 @@ export function DashboardPage() {
                 View All
               </button>
             </div>
+
+            {activeProjects.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {activeProjects.slice(0, 3).map((proj) => {
+                  const pTasks = state.tasks.filter((t) => t.projectId === proj.id);
+                  const doneTasks = pTasks.filter((t) => t.status === 'Completed').length;
+                  const doneMs = proj.milestones.filter((m) => m.done).length;
+                  const totalUnits = pTasks.length + proj.milestones.length;
+                  const pct = totalUnits > 0 ? Math.round(((doneTasks + doneMs) / totalUnits) * 100) : 0;
+                  return (
+                    <button
+                      key={proj.id}
+                      type="button"
+                      onClick={() => navigate('tasks')}
+                      className="text-left p-3 rounded-xl border border-[#ECEEF2] bg-[#FAFBFD] hover:bg-[#F1F4FA] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#6A707C]">
+                        <span className="font-semibold text-[var(--brand-accent)] truncate">{proj.department}</span>
+                        <span className="font-mono-num font-bold text-[#111318] shrink-0">{pct}%</span>
+                      </div>
+                      <div className="text-xs font-bold text-[#111318] mt-1 truncate">{proj.name}</div>
+                      <div className="mt-2">
+                        <ProgressBar value={pct} max={100} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {(state.strategy.objectives ?? []).length > 0 && (
+              <div className="p-3 rounded-xl bg-[#F5F6FA] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#3E434E]">Strategic Objectives</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('strategy')}
+                    className="text-[11px] font-semibold text-[var(--brand-accent)] hover:underline cursor-pointer"
+                  >
+                    Strategy
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(state.strategy.objectives ?? []).slice(0, 2).map((obj) => (
+                    <div key={obj.id} className="bg-white border border-[#E6E8EE] rounded-lg px-3 py-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#111318] truncate">{obj.objective}</span>
+                        <span className="font-mono-num font-bold text-[#111318] shrink-0">{obj.progress}%</span>
+                      </div>
+                      <div className="mt-1.5">
+                        <ProgressBar value={obj.progress} max={100} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {dueTodayOrSoon.length === 0 ? (
-              <p className="text-sm text-[#6A707C] py-4">No open tasks. Everything is clear.</p>
+              <p className="text-sm text-[#6A707C] py-2">No open tasks. Everything is clear.</p>
             ) : (
               <ul className="divide-y divide-[#ECEEF2]">
                 {dueTodayOrSoon.map((task) => {
@@ -800,10 +875,10 @@ export function DashboardPage() {
                 Open Board
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {areaStats.map((row) => (
                 <div key={row.area} className="p-3 rounded-xl bg-[#F5F6FA]">
-                  <div className="text-xs font-bold text-[#111318]">{row.area}</div>
+                  <div className="text-xs font-bold text-[#111318] truncate">{row.area}</div>
                   <div className="text-xl font-bold text-[#111318] tabular-nums mt-1">{row.total}</div>
                   <div className="text-[11px] text-[#6A707C] mt-0.5">
                     {row.active} active · {row.released} live

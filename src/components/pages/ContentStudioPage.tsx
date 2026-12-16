@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CheckSquare, Download, Edit3, Plus, Search, Trash2 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { ContentCategory, ContentItem, ContentStatus, Platform, PriorityLevel } from '../../types/growth';
+import type { ContentApprovalStatus, ContentCategory, ContentItem, ContentStatus, Platform, PriorityLevel } from '../../types/growth';
 import { formatShortDate } from '../../utils/dates';
 import { downloadCsv } from '../../utils/exportCsv';
 import { ConfirmDialog, Modal } from '../ui/Modal';
@@ -19,6 +19,7 @@ import {
 
 const PLATFORMS: Platform[] = ['Instagram', 'TikTok', 'X', 'WhatsApp', 'Other'];
 const STATUSES: ContentStatus[] = ['Idea', 'Draft', 'Ready', 'Scheduled', 'Published'];
+const APPROVAL_STATUSES: ContentApprovalStatus[] = ['Pending', 'Approved', 'Changes needed'];
 const PRIORITIES: PriorityLevel[] = ['High', 'Medium', 'Low'];
 const CATEGORIES: ContentCategory[] = ['Discovery', 'Social/community', 'Product education', 'Promotional', 'Partnerships', 'Founder-led'];
 
@@ -28,6 +29,7 @@ const emptyForm = {
   format: 'Carousel',
   category: 'Discovery' as ContentCategory,
   status: 'Idea' as ContentStatus,
+  approvalStatus: 'Pending' as ContentApprovalStatus,
   priority: 'Medium' as PriorityLevel,
   hook: '',
   script: '',
@@ -35,6 +37,7 @@ const emptyForm = {
   caption: '',
   hashtags: '',
   creativeDirection: '',
+  visualNotes: '',
   callToAction: '',
   assetRef: '',
   plannedDate: '',
@@ -64,6 +67,7 @@ export function ContentStudioPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | ContentStatus>('All');
+  const [approvalFilter, setApprovalFilter] = useState<'All' | ContentApprovalStatus>('All');
   const [platformFilter, setPlatformFilter] = useState<'All' | Platform>('All');
   const [categoryFilter, setCategoryFilter] = useState<'All' | ContentCategory>('All');
   const [priorityFilter, setPriorityFilter] = useState<'All' | PriorityLevel>('All');
@@ -97,6 +101,7 @@ export function ContentStudioPage() {
       format: item.format,
       category: item.category,
       status: item.status,
+      approvalStatus: item.approvalStatus || 'Pending',
       priority: item.priority || 'Medium',
       hook: item.hook,
       script: item.script || '',
@@ -104,6 +109,7 @@ export function ContentStudioPage() {
       caption: item.caption,
       hashtags: item.hashtags,
       creativeDirection: item.creativeDirection,
+      visualNotes: item.visualNotes || '',
       callToAction: item.callToAction,
       assetRef: item.assetRef,
       plannedDate: item.plannedDate,
@@ -133,6 +139,7 @@ export function ContentStudioPage() {
       format: form.format.trim() || 'Post',
       category: form.category,
       status: form.status,
+      approvalStatus: form.approvalStatus,
       priority: form.priority,
       hook: form.hook.trim(),
       script: form.script.trim(),
@@ -140,6 +147,7 @@ export function ContentStudioPage() {
       caption: form.caption.trim(),
       hashtags: form.hashtags.trim(),
       creativeDirection: form.creativeDirection.trim(),
+      visualNotes: form.visualNotes.trim(),
       callToAction: form.callToAction.trim(),
       assetRef: form.assetRef.trim(),
       plannedDate: form.plannedDate,
@@ -164,6 +172,7 @@ export function ContentStudioPage() {
     const q = search.trim().toLowerCase();
     return state.content.filter((item) => {
       if (statusFilter !== 'All' && item.status !== statusFilter) return false;
+      if (approvalFilter !== 'All' && (item.approvalStatus || 'Pending') !== approvalFilter) return false;
       if (platformFilter !== 'All' && item.platform !== platformFilter) return false;
       if (categoryFilter !== 'All' && item.category !== categoryFilter) return false;
       if (priorityFilter !== 'All' && (item.priority || 'Medium') !== priorityFilter) return false;
@@ -173,7 +182,7 @@ export function ContentStudioPage() {
       }
       return true;
     });
-  }, [state.content, search, statusFilter, platformFilter, categoryFilter, priorityFilter]);
+  }, [state.content, search, statusFilter, approvalFilter, platformFilter, categoryFilter, priorityFilter]);
 
   const statusCounts = useMemo(() => {
     const map: Record<string, number> = { All: state.content.length };
@@ -184,8 +193,8 @@ export function ContentStudioPage() {
   const handleExportCsv = () => {
     downloadCsv(
       'radaa-content-library.csv',
-      ['Title', 'Platform', 'Format', 'Category', 'Status', 'Priority', 'Planned Date', 'Hook', 'CTA', 'Reach', 'Engagement', 'Saves', 'Shares'],
-      state.content.map((c) => [c.title, c.platform, c.format, c.category, c.status, c.priority, c.plannedDate, c.hook, c.callToAction, c.performance.reach, c.performance.engagement, c.performance.saves, c.performance.shares])
+      ['Title', 'Platform', 'Format', 'Category', 'Status', 'Approval', 'Priority', 'Planned Date', 'Hook', 'CTA', 'Reach', 'Engagement', 'Saves', 'Shares'],
+      state.content.map((c) => [c.title, c.platform, c.format, c.category, c.status, c.approvalStatus || 'Pending', c.priority, c.plannedDate, c.hook, c.callToAction, c.performance.reach, c.performance.engagement, c.performance.saves, c.performance.shares])
     );
     showToast('Content library exported as CSV.');
   };
@@ -227,9 +236,9 @@ export function ContentStudioPage() {
 
       {/* Search & Filters */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-        <div className="sm:col-span-5 relative">
+        <div className="sm:col-span-4 relative">
           <Search className="w-4 h-4 text-[#626975] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search titles, hooks, scripts, captions..." aria-label="Search content" className={`${inputClass} pl-9`} />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search titles, hooks, scripts..." aria-label="Search content" className={`${inputClass} pl-9`} />
         </div>
         <div className="sm:col-span-2">
           <select value={platformFilter} onChange={(e) => setPlatformFilter(e.target.value as 'All' | Platform)} aria-label="Filter by platform" className={inputClass}>
@@ -237,10 +246,16 @@ export function ContentStudioPage() {
             {PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </div>
-        <div className="sm:col-span-3">
+        <div className="sm:col-span-2">
           <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value as 'All' | ContentCategory)} aria-label="Filter by category" className={inputClass}>
-            <option value="All">All categories</option>
+            <option value="All">Category</option>
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+        <div className="sm:col-span-2">
+          <select value={approvalFilter} onChange={(e) => setApprovalFilter(e.target.value as 'All' | ContentApprovalStatus)} aria-label="Filter by approval" className={inputClass}>
+            <option value="All">Approval</option>
+            {APPROVAL_STATUSES.map((a) => <option key={a} value={a}>{a}</option>)}
           </select>
         </div>
         <div className="sm:col-span-2">
@@ -256,7 +271,7 @@ export function ContentStudioPage() {
           title="No matching content ideas"
           description="Try clearing a filter or create a fresh concept."
           action={
-            <SecondaryButton onClick={() => { setSearch(''); setStatusFilter('All'); setPlatformFilter('All'); setCategoryFilter('All'); setPriorityFilter('All'); }}>
+            <SecondaryButton onClick={() => { setSearch(''); setStatusFilter('All'); setApprovalFilter('All'); setPlatformFilter('All'); setCategoryFilter('All'); setPriorityFilter('All'); }}>
               Clear filters
             </SecondaryButton>
           }
@@ -290,7 +305,7 @@ export function ContentStudioPage() {
                 {item.supportingLine && <p className="text-xs text-[#626975] line-clamp-1">{item.supportingLine}</p>}
 
                 <div className="mt-auto pt-3 border-t border-[#ECEEF2] flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <select
                       value={item.status}
                       onChange={(e) => updateContentStatus(item.id, e.target.value as ContentStatus)}
@@ -298,6 +313,20 @@ export function ContentStudioPage() {
                       className="min-h-[34px] px-2.5 rounded-lg border border-[#D4D8DF] bg-[#F8F9FA] text-xs font-semibold text-[#0C0D0F] cursor-pointer"
                     >
                       {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                    <select
+                      value={item.approvalStatus || 'Pending'}
+                      onChange={(e) => updateContent(item.id, { approvalStatus: e.target.value as ContentApprovalStatus })}
+                      aria-label={`Approval for "${item.title}"`}
+                      className={`min-h-[34px] px-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+                        (item.approvalStatus || 'Pending') === 'Approved'
+                          ? 'border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]'
+                          : item.approvalStatus === 'Changes needed'
+                            ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+                            : 'border-[#E6E8EE] bg-white text-[#626975]'
+                      }`}
+                    >
+                      {APPROVAL_STATUSES.map((a) => <option key={a} value={a}>{a}</option>)}
                     </select>
                     {item.plannedDate && (
                       <span className="text-xs font-mono-num text-[#626975] inline-flex items-center gap-1 whitespace-nowrap">
@@ -346,11 +375,12 @@ export function ContentStudioPage() {
             <FieldLabel htmlFor="c-title" required>Title / Idea</FieldLabel>
             <input id="c-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputClass} required />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div><FieldLabel htmlFor="c-plat">Platform</FieldLabel><select id="c-plat" value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value as Platform })} className={inputClass}>{PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
             <div><FieldLabel htmlFor="c-stat">Status</FieldLabel><select id="c-stat" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ContentStatus })} className={inputClass}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
+            <div><FieldLabel htmlFor="c-appr">Approval</FieldLabel><select id="c-appr" value={form.approvalStatus} onChange={(e) => setForm({ ...form, approvalStatus: e.target.value as ContentApprovalStatus })} className={inputClass}>{APPROVAL_STATUSES.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>
             <div><FieldLabel htmlFor="c-prio">Priority</FieldLabel><select id="c-prio" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as PriorityLevel })} className={inputClass}>{PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
-            <div><FieldLabel htmlFor="c-cat">Category</FieldLabel><select id="c-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ContentCategory })} className={inputClass}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+            <div className="col-span-2 sm:col-span-1"><FieldLabel htmlFor="c-cat">Category</FieldLabel><select id="c-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ContentCategory })} className={inputClass}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div><FieldLabel htmlFor="c-fmt">Format</FieldLabel><input id="c-fmt" value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })} className={inputClass} /></div>
@@ -365,7 +395,10 @@ export function ContentStudioPage() {
             <div><FieldLabel htmlFor="c-hash">Hashtags</FieldLabel><input id="c-hash" value={form.hashtags} onChange={(e) => setForm({ ...form, hashtags: e.target.value })} className={inputClass} /></div>
             <div><FieldLabel htmlFor="c-cta">Call to action</FieldLabel><input id="c-cta" value={form.callToAction} onChange={(e) => setForm({ ...form, callToAction: e.target.value })} className={inputClass} /></div>
           </div>
-          <div><FieldLabel htmlFor="c-dir">Creative direction</FieldLabel><textarea id="c-dir" value={form.creativeDirection} onChange={(e) => setForm({ ...form, creativeDirection: e.target.value })} className={textareaClass} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><FieldLabel htmlFor="c-dir">Creative direction</FieldLabel><textarea id="c-dir" value={form.creativeDirection} onChange={(e) => setForm({ ...form, creativeDirection: e.target.value })} className={textareaClass} /></div>
+            <div><FieldLabel htmlFor="c-vis">Visual notes / framing</FieldLabel><textarea id="c-vis" value={form.visualNotes} onChange={(e) => setForm({ ...form, visualNotes: e.target.value })} className={textareaClass} placeholder="Shot list, colour mood, or cover text layout" /></div>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><FieldLabel htmlFor="c-asset">Asset reference</FieldLabel><input id="c-asset" value={form.assetRef} onChange={(e) => setForm({ ...form, assetRef: e.target.value })} className={inputClass} /></div>
             <div><FieldLabel htmlFor="c-pub">Published date</FieldLabel><input id="c-pub" type="date" value={form.publishedDate} onChange={(e) => setForm({ ...form, publishedDate: e.target.value })} className={inputClass} /></div>

@@ -20,6 +20,8 @@ import type {
   PeriodicReview,
   ProductBug,
   ProductFeature,
+  ProductRelease,
+  Project,
   ReferralProgramItem,
   RevenueStream,
   StrategyData,
@@ -61,6 +63,7 @@ export interface ToastMessage {
 export type QuickCreateTarget =
   | 'content'
   | 'task'
+  | 'project'
   | 'campaign'
   | 'partnership'
   | 'metric'
@@ -90,6 +93,11 @@ interface GrowthContextValue {
   addCampaign: (item: Omit<Campaign, 'id' | 'createdAt' | 'updatedAt'>) => Campaign;
   updateCampaign: (id: string, patch: Partial<Campaign>) => void;
   deleteCampaign: (id: string) => void;
+  // Projects
+  addProject: (item: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => Project;
+  updateProject: (id: string, patch: Partial<Project>) => void;
+  toggleProjectMilestone: (projectId: string, milestoneId: string) => void;
+  deleteProject: (id: string) => void;
   // Tasks
   addTask: (item: Omit<TaskItem, 'id' | 'createdAt' | 'updatedAt' | 'completedAt'>) => TaskItem;
   updateTask: (id: string, patch: Partial<TaskItem>) => void;
@@ -111,6 +119,9 @@ interface GrowthContextValue {
   addFeedback: (item: Omit<UserFeedback, 'id'>) => void;
   updateFeedback: (id: string, patch: Partial<UserFeedback>) => void;
   deleteFeedback: (id: string) => void;
+  addRelease: (item: Omit<ProductRelease, 'id'>) => ProductRelease;
+  updateRelease: (id: string, patch: Partial<ProductRelease>) => void;
+  deleteRelease: (id: string) => void;
   // Business Dev & Revenue
   addRevenueStream: (item: Omit<RevenueStream, 'id'>) => void;
   updateRevenueStream: (id: string, patch: Partial<RevenueStream>) => void;
@@ -229,7 +240,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     (target: QuickCreateTarget) => {
       if (!target) return;
       if (target === 'content') navigate('content');
-      if (target === 'task') navigate('tasks');
+      if (target === 'task' || target === 'project') navigate('tasks');
       if (target === 'campaign') navigate('campaigns');
       if (target === 'partnership') navigate('partnerships');
       if (target === 'metric') navigate('analytics');
@@ -360,6 +371,8 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
           featureId: '',
           contentId: item.id,
           partnerId: '',
+          projectId: '',
+          department: 'Content',
           project: 'Content Launch',
           subtasks: [
             { id: makeId('st'), text: `Prepare creative (${item.format})`, done: false },
@@ -429,11 +442,81 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
           campaigns: prev.campaigns.filter((c) => c.id !== id),
           content: prev.content.map((c) => (c.campaignId === id ? { ...c, campaignId: '' } : c)),
           tasks: prev.tasks.map((t) => (t.campaignId === id ? { ...t, campaignId: '' } : t)),
+          projects: prev.projects.map((p) => ({ ...p, campaignIds: p.campaignIds.filter((cid) => cid !== id) })),
           expenses: prev.expenses.map((e) => (e.campaignId === id ? { ...e, campaignId: '' } : e)),
           activity: target ? prependActivity(prev.activity, 'Deleted campaign', 'Campaigns', target.name) : prev.activity,
         };
       });
       showToast('Campaign deleted.');
+    },
+    [showToast]
+  );
+
+  // Project CRUD
+  const addProject = useCallback(
+    (item: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>): Project => {
+      const now = new Date().toISOString();
+      const created: Project = { ...item, id: makeId('proj'), createdAt: now, updatedAt: now };
+      setState((prev) => ({
+        ...prev,
+        lastUpdated: now,
+        projects: [created, ...prev.projects],
+        activity: prependActivity(prev.activity, 'Created project', 'Projects & Operations', created.name),
+      }));
+      showToast('Project created.');
+      return created;
+    },
+    [showToast]
+  );
+
+  const updateProject = useCallback(
+    (id: string, patch: Partial<Project>) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const target = prev.projects.find((p) => p.id === id);
+        if (!target) return prev;
+        return {
+          ...prev,
+          lastUpdated: now,
+          projects: prev.projects.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: now } : p)),
+          activity: prependActivity(prev.activity, 'Updated project', 'Projects & Operations', patch.name ?? target.name),
+        };
+      });
+      showToast('Project saved.');
+    },
+    [showToast]
+  );
+
+  const toggleProjectMilestone = useCallback((projectId: string, milestoneId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      lastUpdated: now,
+      projects: prev.projects.map((p) => {
+        if (p.id !== projectId) return p;
+        const milestones = p.milestones.map((m) => (m.id === milestoneId ? { ...m, done: !m.done } : m));
+        const doneCount = milestones.filter((m) => m.done).length;
+        const nextProgress = milestones.length > 0 ? Math.round((doneCount / milestones.length) * 100) : p.progress;
+        return { ...p, milestones, progress: nextProgress, updatedAt: now };
+      }),
+    }));
+  }, []);
+
+  const deleteProject = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const target = prev.projects.find((p) => p.id === id);
+        return {
+          ...prev,
+          lastUpdated: now,
+          projects: prev.projects.filter((p) => p.id !== id),
+          tasks: prev.tasks.map((t) => (t.projectId === id ? { ...t, projectId: '' } : t)),
+          campaigns: prev.campaigns.map((c) => (c.projectId === id ? { ...c, projectId: '' } : c)),
+          activity: target ? prependActivity(prev.activity, 'Deleted project', 'Projects & Operations', target.name) : prev.activity,
+        };
+      });
+      showToast('Project deleted.');
     },
     [showToast]
   );
@@ -607,6 +690,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           lastUpdated: now,
           partnerships: prev.partnerships.filter((p) => p.id !== id),
+          projects: prev.projects.map((pr) => ({ ...pr, partnerIds: pr.partnerIds.filter((pid) => pid !== id) })),
           activity: target ? prependActivity(prev.activity, 'Deleted partner', 'Partnerships', target.organization) : prev.activity,
         };
       });
@@ -652,6 +736,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         lastUpdated: now,
         productFeatures: prev.productFeatures.filter((f) => f.id !== id),
+        productReleases: prev.productReleases.map((r) => ({ ...r, featureIds: r.featureIds.filter((fid) => fid !== id) })),
         tasks: prev.tasks.map((t) => (t.featureId === id ? { ...t, featureId: '' } : t)),
       }));
       showToast('Feature removed.');
@@ -716,6 +801,48 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     }));
     showToast('Feedback deleted.');
   }, [showToast]);
+
+  const addRelease = useCallback(
+    (item: Omit<ProductRelease, 'id'>): ProductRelease => {
+      const now = new Date().toISOString();
+      const created: ProductRelease = { ...item, id: makeId('rel') };
+      setState((prev) => ({
+        ...prev,
+        lastUpdated: now,
+        productReleases: [created, ...prev.productReleases],
+        activity: prependActivity(prev.activity, 'Created release', 'Product', `${created.version} · ${created.title}`),
+      }));
+      showToast('Release created.');
+      return created;
+    },
+    [showToast]
+  );
+
+  const updateRelease = useCallback(
+    (id: string, patch: Partial<ProductRelease>) => {
+      const now = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        lastUpdated: now,
+        productReleases: prev.productReleases.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+      }));
+      showToast('Release updated.');
+    },
+    [showToast]
+  );
+
+  const deleteRelease = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        lastUpdated: now,
+        productReleases: prev.productReleases.filter((r) => r.id !== id),
+      }));
+      showToast('Release deleted.');
+    },
+    [showToast]
+  );
 
   // Business Dev & Revenue
   const addRevenueStream = useCallback((item: Omit<RevenueStream, 'id'>) => {
@@ -986,6 +1113,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         format: 'Post',
         category: 'Discovery',
         status: 'Idea',
+        approvalStatus: 'Pending',
         priority: 'Medium',
         hook: note.body.slice(0, 140),
         script: '',
@@ -993,6 +1121,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         caption: '',
         hashtags: '#Radaa #Nairobi',
         creativeDirection: '',
+        visualNotes: '',
         callToAction: '',
         assetRef: '',
         plannedDate: '',
@@ -1136,6 +1265,10 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       addCampaign,
       updateCampaign,
       deleteCampaign,
+      addProject,
+      updateProject,
+      toggleProjectMilestone,
+      deleteProject,
       addTask,
       updateTask,
       toggleTaskComplete,
@@ -1154,6 +1287,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       addFeedback,
       updateFeedback,
       deleteFeedback,
+      addRelease,
+      updateRelease,
+      deleteRelease,
       addRevenueStream,
       updateRevenueStream,
       deleteRevenueStream,
@@ -1207,6 +1343,10 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       addCampaign,
       updateCampaign,
       deleteCampaign,
+      addProject,
+      updateProject,
+      toggleProjectMilestone,
+      deleteProject,
       addTask,
       updateTask,
       toggleTaskComplete,
@@ -1225,6 +1365,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       addFeedback,
       updateFeedback,
       deleteFeedback,
+      addRelease,
+      updateRelease,
+      deleteRelease,
       addRevenueStream,
       updateRevenueStream,
       deleteRevenueStream,

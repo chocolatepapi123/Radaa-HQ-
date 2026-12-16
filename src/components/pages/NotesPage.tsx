@@ -18,6 +18,8 @@ import {
 const NOTE_CATEGORIES: NoteCategory[] = [
   'Meeting note',
   'Strategy note',
+  'Strategic question',
+  'Lesson learned',
   'Parking lot',
   'Marketing idea',
   'Product growth',

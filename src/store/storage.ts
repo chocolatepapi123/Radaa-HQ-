@@ -17,8 +17,11 @@ import type {
   PeriodicReview,
   ProductBug,
   ProductFeature,
+  ProductRelease,
+  Project,
   ReferralProgramItem,
   RevenueStream,
+  StrategicObjective,
   StrategyData,
   TaskItem,
   UserFeedback,
@@ -64,12 +67,10 @@ function ensureUniqueIds<T extends { id: string }>(
       continue;
     }
 
-    // If same ID and identical title/label, drop the duplicate record
     if (label && seenLabelsById.get(baseId) === label) {
       continue;
     }
 
-    // Different record that happened to share a starter ID (e.g., v1 vs v2): assign a unique ID
     let suffix = 2;
     let candidate = `${baseId}_v${suffix}`;
     while (seenIds.has(candidate)) {
@@ -86,11 +87,29 @@ function ensureUniqueIds<T extends { id: string }>(
 
 const VALID_PLATFORMS = new Set(['Instagram', 'TikTok', 'X', 'WhatsApp', 'Other']);
 const VALID_CONTENT_STATUS = new Set(['Idea', 'Draft', 'Ready', 'Scheduled', 'Published']);
-const VALID_CONTENT_CATEGORY = new Set(['Discovery', 'Social/community', 'Product education', 'Promotional', 'Partnerships', 'Founder-led']);
+const VALID_APPROVAL_STATUS = new Set(['Pending', 'Approved', 'Changes needed']);
+const VALID_CONTENT_CATEGORY = new Set([
+  'Discovery',
+  'Social/community',
+  'Product education',
+  'Promotional',
+  'Partnerships',
+  'Founder-led',
+]);
 const VALID_PRIORITY = new Set(['High', 'Medium', 'Low']);
 const VALID_CAMPAIGN_STATUS = new Set(['Planned', 'Active', 'Paused', 'Completed', 'Archived']);
+const VALID_PROJECT_STATUS = new Set(['Planned', 'Active', 'Paused', 'Completed', 'Archived']);
 const VALID_TASK_STATUS = new Set(['Open', 'In progress', 'Completed']);
-const VALID_PARTNER_STAGE = new Set(['Prospect', 'Researching', 'Contacted', 'Conversation started', 'Negotiating', 'Confirmed', 'Declined']);
+const VALID_PARTNER_STAGE = new Set([
+  'Prospect',
+  'Researching',
+  'Contacted',
+  'Conversation started',
+  'Negotiating',
+  'Confirmed',
+  'Declined',
+  'Archived',
+]);
 const VALID_NOTE_CATEGORY = new Set([
   'Marketing idea',
   'Product growth',
@@ -100,12 +119,28 @@ const VALID_NOTE_CATEGORY = new Set([
   'Experiment',
   'Meeting note',
   'Strategy note',
+  'Strategic question',
+  'Lesson learned',
   'Parking lot',
   'Founder note',
 ]);
-const VALID_AREAS = new Set(['Discovery', 'Social', 'Events', 'Business', 'Experiences']);
+const VALID_AREAS = new Set([
+  'Discovery',
+  'Social',
+  'Events',
+  'Spots',
+  'Radas',
+  'Outings',
+  'Groups',
+  'Chat',
+  'Dates',
+  'Vault',
+  'Business',
+  'Experiences',
+]);
 const VALID_FEATURE_STAGES = new Set(['Backlog', 'Scoping', 'In development', 'Testing', 'Released']);
 const VALID_BUG_SEV = new Set(['Critical', 'High', 'Medium', 'Low']);
+const VALID_RELEASE_STATUS = new Set(['Planned', 'In progress', 'Testing', 'Released']);
 
 function sanitizeBrand(raw: unknown, fallback: BrandConfig): BrandConfig {
   if (!isObject(raw)) return fallback;
@@ -113,9 +148,10 @@ function sanitizeBrand(raw: unknown, fallback: BrandConfig): BrandConfig {
     ? asString(raw.accentColor).toUpperCase()
     : fallback.accentColor;
   const order = asStringArray(raw.dashboardOrder, []);
-  const mergedOrder = order.length > 0
-    ? [...order, ...DEFAULT_DASHBOARD_ORDER.filter((id) => !order.includes(id))]
-    : fallback.dashboardOrder;
+  const mergedOrder =
+    order.length > 0
+      ? [...order, ...DEFAULT_DASHBOARD_ORDER.filter((id) => !order.includes(id))]
+      : fallback.dashboardOrder;
 
   return {
     founderName: asString(raw.founderName, fallback.founderName),
@@ -166,6 +202,26 @@ function sanitizeTargets90d(raw: unknown, fallback: NinetyDayTargets): NinetyDay
   };
 }
 
+function sanitizeObjectives(raw: unknown, fallback: StrategicObjective[]): StrategicObjective[] {
+  if (!Array.isArray(raw)) return fallback;
+  return raw.filter(isObject).map((o, idx) => {
+    const st = asString(o.status, 'Planned');
+    return {
+      id: asString(o.id, `obj_${idx + 1}`),
+      objective: asString(o.objective, 'Strategic objective'),
+      keyResults: asStringArray(o.keyResults, []),
+      target: asString(o.target, ''),
+      progress: Math.max(0, Math.min(100, asNumber(o.progress, 0))),
+      owner: asString(o.owner, 'Founder'),
+      deadline: asString(o.deadline, ''),
+      status: (['On track', 'At risk', 'Planned', 'Achieved'].includes(st) ? st : 'Planned') as StrategicObjective['status'],
+      initiativeIds: asStringArray(o.initiativeIds, []),
+      projectIds: asStringArray(o.projectIds, []),
+      campaignIds: asStringArray(o.campaignIds, []),
+    };
+  });
+}
+
 function sanitizeStrategy(raw: unknown, fallback: StrategyData): StrategyData {
   if (!isObject(raw)) return fallback;
   const pillars = Array.isArray(raw.pillars)
@@ -192,20 +248,30 @@ function sanitizeStrategy(raw: unknown, fallback: StrategyData): StrategyData {
       })
     : fallback.phases;
 
-  const fiveYearRoadmap = Array.isArray(raw.fiveYearRoadmap) && raw.fiveYearRoadmap.length > 0
-    ? raw.fiveYearRoadmap.filter(isObject).map((yr, idx) => {
-        const s = asString(yr.status, 'Planned');
-        return {
-          id: asString(yr.id, `yr_${idx + 1}`),
-          year: asString(yr.year, String(2026 + idx)),
-          title: asString(yr.title, ''),
-          objective: asString(yr.objective, ''),
-          status: (['Current', 'Planned', 'Future', 'Completed'].includes(s) ? s : 'Planned') as StrategyData['fiveYearRoadmap'][number]['status'],
-          progress: Math.max(0, Math.min(100, asNumber(yr.progress, 0))),
-          milestones: asStringArray(yr.milestones, []),
-        };
-      })
-    : fallback.fiveYearRoadmap;
+  const fiveYearRoadmap =
+    Array.isArray(raw.fiveYearRoadmap) && raw.fiveYearRoadmap.length > 0
+      ? raw.fiveYearRoadmap.filter(isObject).map((yr, idx) => {
+          const s = asString(yr.status, 'Planned');
+          const pri = asString(yr.priority, 'Medium');
+          return {
+            id: asString(yr.id, `yr_${idx + 1}`),
+            year: asString(yr.year, String(2026 + idx)),
+            title: asString(yr.title, ''),
+            objective: asString(yr.objective, ''),
+            description: asString(yr.description, ''),
+            category: asString(yr.category, 'Roadmap'),
+            timeframe: asString(yr.timeframe, ''),
+            priority: (VALID_PRIORITY.has(pri) ? pri : 'Medium') as StrategyData['risks'][number]['severity'],
+            relatedProjects: asStringArray(yr.relatedProjects, []),
+            relatedCampaigns: asStringArray(yr.relatedCampaigns, []),
+            notes: asString(yr.notes, ''),
+            archived: Boolean(yr.archived),
+            status: (['Current', 'Planned', 'Future', 'Completed'].includes(s) ? s : 'Planned') as StrategyData['fiveYearRoadmap'][number]['status'],
+            progress: Math.max(0, Math.min(100, asNumber(yr.progress, 0))),
+            milestones: asStringArray(yr.milestones, []),
+          };
+        })
+      : fallback.fiveYearRoadmap;
 
   const risks = Array.isArray(raw.risks)
     ? raw.risks.filter(isObject).map((r, idx) => {
@@ -224,6 +290,7 @@ function sanitizeStrategy(raw: unknown, fallback: StrategyData): StrategyData {
   const initiatives = Array.isArray(raw.initiatives)
     ? raw.initiatives.filter(isObject).map((i, idx) => {
         const st = asString(i.stage, 'Concept');
+        const fallbackIni = fallback.initiatives.find((fi) => fi.id === asString(i.id));
         return {
           id: asString(i.id, `ini_${idx + 1}`),
           name: asString(i.name, 'Initiative'),
@@ -231,21 +298,85 @@ function sanitizeStrategy(raw: unknown, fallback: StrategyData): StrategyData {
           stage: (['Concept', 'Scoping', 'Planning', 'Active', 'Complete'].includes(st) ? st : 'Concept') as StrategyData['initiatives'][number]['stage'],
           horizon: asString(i.horizon, ''),
           description: asString(i.description, ''),
+          budget: Math.max(0, asNumber(i.budget, fallbackIni?.budget ?? 0)),
+          timeline: asString(i.timeline, fallbackIni?.timeline ?? asString(i.horizon, '')),
+          partnerIds: Array.isArray(i.partnerIds) ? asStringArray(i.partnerIds) : (fallbackIni?.partnerIds ?? []),
+          campaignIds: Array.isArray(i.campaignIds) ? asStringArray(i.campaignIds) : (fallbackIni?.campaignIds ?? []),
+          objectiveIds: Array.isArray(i.objectiveIds) ? asStringArray(i.objectiveIds) : (fallbackIni?.objectiveIds ?? []),
         };
       })
     : fallback.initiatives;
+
+  const objectives = ensureUniqueIds(
+    sanitizeObjectives(raw.objectives, fallback.objectives ?? []),
+    (o) => o.objective
+  );
+
+  const coreValues = Array.isArray(raw.coreValues) ? asStringArray(raw.coreValues) : fallback.coreValues;
+  const strategicPriorities = Array.isArray(raw.strategicPriorities)
+    ? asStringArray(raw.strategicPriorities)
+    : fallback.strategicPriorities;
 
   return {
     vision: asString(raw.vision, fallback.vision),
     mission: asString(raw.mission, fallback.mission),
     positioning: asString(raw.positioning, fallback.positioning),
+    coreValues: coreValues && coreValues.length > 0 ? coreValues : fallback.coreValues,
+    brandIdentity: asString(raw.brandIdentity, fallback.brandIdentity ?? ''),
+    longTermAmbition: asString(raw.longTermAmbition, fallback.longTermAmbition ?? ''),
+    strategicPriorities: strategicPriorities && strategicPriorities.length > 0 ? strategicPriorities : fallback.strategicPriorities,
     pillars,
     phases,
     fiveYearRoadmap,
+    objectives,
     risks,
     initiatives,
     updatedAt: asString(raw.updatedAt, fallback.updatedAt),
   };
+}
+
+function sanitizeProjects(raw: unknown): Project[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isObject)
+    .filter((p) => asString(p.name).trim().length > 0)
+    .map((p, idx) => {
+      const pri = asString(p.priority, 'Medium');
+      const st = asString(p.status, 'Planned');
+      const milestones = Array.isArray(p.milestones)
+        ? p.milestones
+            .filter(isObject)
+            .map((m, mIdx) => ({
+              id: asString(m.id, `pm_${idx}_${mIdx}`),
+              title: asString(m.title),
+              dueDate: asString(m.dueDate),
+              done: Boolean(m.done),
+            }))
+            .filter((m) => m.title.trim().length > 0)
+        : [];
+      return {
+        id: asString(p.id, `proj_imp_${idx}`),
+        name: asString(p.name),
+        description: asString(p.description),
+        objective: asString(p.objective),
+        department: asString(p.department, 'Operations'),
+        priority: (VALID_PRIORITY.has(pri) ? pri : 'Medium') as Project['priority'],
+        startDate: asString(p.startDate),
+        endDate: asString(p.endDate),
+        status: (VALID_PROJECT_STATUS.has(st) ? st : 'Planned') as Project['status'],
+        progress: Math.max(0, Math.min(100, asNumber(p.progress, 0))),
+        budget: Math.max(0, asNumber(p.budget, 0)),
+        campaignIds: asStringArray(p.campaignIds, []),
+        partnerIds: asStringArray(p.partnerIds, []),
+        objectiveId: asString(p.objectiveId),
+        initiativeId: asString(p.initiativeId),
+        milestones,
+        notes: asString(p.notes),
+        archived: Boolean(p.archived),
+        createdAt: asString(p.createdAt, new Date().toISOString()),
+        updatedAt: asString(p.updatedAt, new Date().toISOString()),
+      };
+    });
 }
 
 function sanitizeContent(raw: unknown): ContentItem[] {
@@ -257,8 +388,11 @@ function sanitizeContent(raw: unknown): ContentItem[] {
       const perf = isObject(c.performance) ? c.performance : {};
       const platform = asString(c.platform, 'Instagram');
       const status = asString(c.status, 'Idea');
+      const approval = asString(c.approvalStatus);
       const category = asString(c.category, 'Discovery');
       const priority = asString(c.priority, 'Medium');
+      const defaultApproval: ContentItem['approvalStatus'] =
+        status === 'Ready' || status === 'Scheduled' || status === 'Published' ? 'Approved' : 'Pending';
       return {
         id: asString(c.id, `cnt_imp_${idx}`),
         title: asString(c.title),
@@ -266,6 +400,7 @@ function sanitizeContent(raw: unknown): ContentItem[] {
         format: asString(c.format, 'Post'),
         category: (VALID_CONTENT_CATEGORY.has(category) ? category : 'Discovery') as ContentItem['category'],
         status: (VALID_CONTENT_STATUS.has(status) ? status : 'Idea') as ContentItem['status'],
+        approvalStatus: (VALID_APPROVAL_STATUS.has(approval) ? approval : defaultApproval) as ContentItem['approvalStatus'],
         priority: (VALID_PRIORITY.has(priority) ? priority : 'Medium') as ContentItem['priority'],
         hook: asString(c.hook),
         script: asString(c.script),
@@ -273,6 +408,7 @@ function sanitizeContent(raw: unknown): ContentItem[] {
         caption: asString(c.caption),
         hashtags: asString(c.hashtags),
         creativeDirection: asString(c.creativeDirection),
+        visualNotes: asString(c.visualNotes),
         callToAction: asString(c.callToAction),
         assetRef: asString(c.assetRef),
         plannedDate: asString(c.plannedDate),
@@ -304,13 +440,17 @@ function sanitizeCampaigns(raw: unknown): Campaign[] {
         ? (c.platforms.filter((p): p is Campaign['platforms'][number] => typeof p === 'string' && VALID_PLATFORMS.has(p)) as Campaign['platforms'])
         : [];
       const contentMix = Array.isArray(c.contentMix)
-        ? c.contentMix.filter(isObject).map((m) => ({ label: asString(m.label), percentage: Math.max(0, asNumber(m.percentage)) })).filter((m) => m.label.trim().length > 0)
+        ? c.contentMix
+            .filter(isObject)
+            .map((m) => ({ label: asString(m.label), percentage: Math.max(0, asNumber(m.percentage)) }))
+            .filter((m) => m.label.trim().length > 0)
         : [];
       return {
         id: asString(c.id, `camp_imp_${idx}`),
         name: asString(c.name),
         isSignature: Boolean(c.isSignature),
         objective: asString(c.objective),
+        concept: asString(c.concept),
         description: asString(c.description),
         targetAudience: asString(c.targetAudience),
         platforms: platforms.length > 0 ? platforms : ['Instagram'],
@@ -321,10 +461,13 @@ function sanitizeCampaigns(raw: unknown): Campaign[] {
         goals: asStringArray(c.goals, []),
         deliverables: asStringArray(c.deliverables, []),
         marketingPlan: asString(c.marketingPlan),
+        creativeDirection: asString(c.creativeDirection),
         partnerIds: asStringArray(c.partnerIds, []),
+        projectId: asString(c.projectId),
         contentMix,
         performanceNotes: asString(c.performanceNotes),
         resultsSummary: asString(c.resultsSummary),
+        lessonsLearned: asString(c.lessonsLearned),
         createdAt: asString(c.createdAt, new Date().toISOString()),
         updatedAt: asString(c.updatedAt, new Date().toISOString()),
       };
@@ -340,11 +483,14 @@ function sanitizeTasks(raw: unknown): TaskItem[] {
       const status = asString(t.status, 'Open');
       const priority = asString(t.priority, 'Medium');
       const subtasks = Array.isArray(t.subtasks)
-        ? t.subtasks.filter(isObject).map((st, sIdx) => ({
-            id: asString(st.id, `st_${idx}_${sIdx}`),
-            text: asString(st.text),
-            done: Boolean(st.done),
-          })).filter((st) => st.text.trim().length > 0)
+        ? t.subtasks
+            .filter(isObject)
+            .map((st, sIdx) => ({
+              id: asString(st.id, `st_${idx}_${sIdx}`),
+              text: asString(st.text),
+              done: Boolean(st.done),
+            }))
+            .filter((st) => st.text.trim().length > 0)
         : [];
       return {
         id: asString(t.id, `tsk_imp_${idx}`),
@@ -356,6 +502,9 @@ function sanitizeTasks(raw: unknown): TaskItem[] {
         featureId: asString(t.featureId),
         contentId: asString(t.contentId),
         partnerId: asString(t.partnerId),
+        projectId: asString(t.projectId),
+        department: asString(t.department),
+        objectiveId: asString(t.objectiveId),
         project: asString(t.project, 'General'),
         subtasks,
         notes: asString(t.notes),
@@ -374,11 +523,14 @@ function sanitizePartnerships(raw: unknown): Partnership[] {
     .map((p, idx) => {
       const stage = asString(p.stage, 'Prospect');
       const history = Array.isArray(p.history)
-        ? p.history.filter(isObject).map((h, hIdx) => ({
-            id: asString(h.id, `ph_${idx}_${hIdx}`),
-            date: asString(h.date),
-            summary: asString(h.summary),
-          })).filter((h) => h.summary.trim().length > 0)
+        ? p.history
+            .filter(isObject)
+            .map((h, hIdx) => ({
+              id: asString(h.id, `ph_${idx}_${hIdx}`),
+              date: asString(h.date),
+              summary: asString(h.summary),
+            }))
+            .filter((h) => h.summary.trim().length > 0)
         : [];
       return {
         id: asString(p.id, `prt_imp_${idx}`),
@@ -482,6 +634,22 @@ function sanitizeFeedback(raw: unknown): UserFeedback[] {
       priority: (VALID_PRIORITY.has(priority) ? priority : 'Medium') as UserFeedback['priority'],
       status: (['New', 'Reviewed', 'Planned', 'Done'].includes(status) ? status : 'New') as UserFeedback['status'],
       date: asString(f.date),
+    };
+  });
+}
+
+function sanitizeReleases(raw: unknown, fallback: ProductRelease[]): ProductRelease[] {
+  if (!Array.isArray(raw)) return fallback;
+  return raw.filter(isObject).map((r, idx) => {
+    const status = asString(r.status, 'Planned');
+    return {
+      id: asString(r.id, `rel_${idx}`),
+      version: asString(r.version, 'v1.0'),
+      title: asString(r.title, 'Release'),
+      targetDate: asString(r.targetDate),
+      status: (VALID_RELEASE_STATUS.has(status) ? status : 'Planned') as ProductRelease['status'],
+      featureIds: asStringArray(r.featureIds, []),
+      notes: asString(r.notes),
     };
   });
 }
@@ -618,18 +786,21 @@ function sanitizeNotes(raw: unknown): FounderNote[] {
 
 function sanitizeActivity(raw: unknown): ActivityEntry[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(isObject).map((a, idx) => ({
-    id: asString(a.id, `act_imp_${idx}`),
-    action: asString(a.action, 'Updated'),
-    entity: asString(a.entity, 'Workspace'),
-    detail: asString(a.detail),
-    timestamp: asString(a.timestamp, new Date().toISOString()),
-  })).slice(0, 80);
+  return raw
+    .filter(isObject)
+    .map((a, idx) => ({
+      id: asString(a.id, `act_imp_${idx}`),
+      action: asString(a.action, 'Updated'),
+      entity: asString(a.entity, 'Workspace'),
+      detail: asString(a.detail),
+      timestamp: asString(a.timestamp, new Date().toISOString()),
+    }))
+    .slice(0, 80);
 }
 
 /**
- * Safely validates and migrates v1 or v2 saved data without losing ANY existing user records.
- * When upgrading from v1 -> v2, new departments & missing signature campaigns/ideas are appended cleanly.
+ * Safely validates and migrates v1 or v2 saved data to v3 without losing ANY existing user records.
+ * Appends missing starter entities cleanly and preserves all user edits.
  */
 export function validateAndMigrateState(raw: unknown): AppState | null {
   if (!isObject(raw)) return null;
@@ -641,7 +812,8 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     'campaigns' in raw ||
     'partnerships' in raw ||
     'metrics' in raw ||
-    'strategy' in raw;
+    'strategy' in raw ||
+    'projects' in raw;
 
   if (!hasAnyDomainKey) return null;
 
@@ -649,6 +821,8 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
 
   let content = Array.isArray(raw.content) ? sanitizeContent(raw.content) : starter.content;
   let campaigns = Array.isArray(raw.campaigns) ? sanitizeCampaigns(raw.campaigns) : starter.campaigns;
+  let projects = Array.isArray(raw.projects) ? sanitizeProjects(raw.projects) : starter.projects;
+  let tasks = Array.isArray(raw.tasks) ? sanitizeTasks(raw.tasks) : starter.tasks;
 
   // Non-destructive v1 -> v2 seed enrichment (never deletes or overwrites user items)
   if (prevVersion < 2) {
@@ -671,8 +845,34 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     }
   }
 
+  // Non-destructive v1/v2 -> v3 seed enrichment
+  if (prevVersion < 3) {
+    const existingContentIds = new Set(content.map((c) => c.id));
+    const existingTitles = new Set(content.map((c) => c.title.trim().toLowerCase()));
+    const missingV3Ideas = starter.content.filter(
+      (c) => !existingContentIds.has(c.id) && !existingTitles.has(c.title.trim().toLowerCase())
+    );
+    if (missingV3Ideas.length > 0) {
+      content = [...content, ...missingV3Ideas];
+    }
+
+    if (projects.length === 0 && starter.projects.length > 0) {
+      projects = starter.projects;
+    }
+
+    // Auto-link legacy tasks whose project string matches a project name when projectId is blank
+    const projByName = new Map(projects.map((p) => [p.name.trim().toLowerCase(), p.id]));
+    tasks = tasks.map((t) => {
+      if (t.projectId) return t;
+      const matchedId = projByName.get(t.project.trim().toLowerCase());
+      return matchedId ? { ...t, projectId: matchedId } : t;
+    });
+  }
+
   content = ensureUniqueIds(content, (c) => c.title);
   campaigns = ensureUniqueIds(campaigns, (c) => c.name);
+  projects = ensureUniqueIds(projects, (p) => p.name);
+  tasks = ensureUniqueIds(tasks, (t) => t.title);
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -681,9 +881,10 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     targets: sanitizeTargets(raw.targets, starter.targets),
     targets90d: sanitizeTargets90d(raw.targets90d, starter.targets90d),
     strategy: sanitizeStrategy(raw.strategy, starter.strategy),
+    projects,
     content,
     campaigns,
-    tasks: ensureUniqueIds(Array.isArray(raw.tasks) ? sanitizeTasks(raw.tasks) : starter.tasks, (t) => t.title),
+    tasks,
     partnerships: ensureUniqueIds(
       Array.isArray(raw.partnerships) ? sanitizePartnerships(raw.partnerships) : starter.partnerships,
       (p) => p.organization
@@ -692,6 +893,7 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     productFeatures: ensureUniqueIds(sanitizeFeatures(raw.productFeatures, starter.productFeatures), (f) => f.name),
     productBugs: ensureUniqueIds(sanitizeBugs(raw.productBugs), (b) => b.title),
     userFeedback: ensureUniqueIds(sanitizeFeedback(raw.userFeedback), (f) => f.summary),
+    productReleases: ensureUniqueIds(sanitizeReleases(raw.productReleases, starter.productReleases), (r) => `${r.version}:${r.title}`),
     revenueStreams: ensureUniqueIds(sanitizeRevenue(raw.revenueStreams, starter.revenueStreams), (r) => r.name),
     expenses: ensureUniqueIds(sanitizeExpenses(raw.expenses), (e) => `${e.date}:${e.label}`),
     experiments: ensureUniqueIds(sanitizeExperiments(raw.experiments, starter.experiments), (e) => e.title),

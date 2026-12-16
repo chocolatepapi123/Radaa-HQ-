@@ -17,6 +17,8 @@ export type Platform = 'Instagram' | 'TikTok' | 'X' | 'WhatsApp' | 'Other';
 
 export type ContentStatus = 'Idea' | 'Draft' | 'Ready' | 'Scheduled' | 'Published';
 
+export type ContentApprovalStatus = 'Pending' | 'Approved' | 'Changes needed';
+
 export type ContentCategory =
   | 'Discovery'
   | 'Social/community'
@@ -33,6 +35,8 @@ export type TaskPriority = 'High' | 'Medium' | 'Low';
 
 export type TaskStatus = 'Open' | 'In progress' | 'Completed';
 
+export type ProjectStatus = 'Planned' | 'Active' | 'Paused' | 'Completed' | 'Archived';
+
 export type PartnerStage =
   | 'Prospect'
   | 'Researching'
@@ -40,7 +44,8 @@ export type PartnerStage =
   | 'Conversation started'
   | 'Negotiating'
   | 'Confirmed'
-  | 'Declined';
+  | 'Declined'
+  | 'Archived';
 
 export type NoteCategory =
   | 'Marketing idea'
@@ -51,10 +56,24 @@ export type NoteCategory =
   | 'Experiment'
   | 'Meeting note'
   | 'Strategy note'
+  | 'Strategic question'
+  | 'Lesson learned'
   | 'Parking lot'
   | 'Founder note';
 
-export type ProductArea = 'Discovery' | 'Social' | 'Events' | 'Business' | 'Experiences';
+export type ProductArea =
+  | 'Discovery'
+  | 'Social'
+  | 'Events'
+  | 'Spots'
+  | 'Radas'
+  | 'Outings'
+  | 'Groups'
+  | 'Chat'
+  | 'Dates'
+  | 'Vault'
+  | 'Business'
+  | 'Experiences';
 
 export type FeatureStage = 'Backlog' | 'Scoping' | 'In development' | 'Testing' | 'Released';
 
@@ -87,6 +106,14 @@ export interface RoadmapYear {
   year: string;
   title: string;
   objective: string;
+  description?: string;
+  category?: string;
+  timeframe?: string;
+  priority?: PriorityLevel;
+  relatedProjects?: string[];
+  relatedCampaigns?: string[];
+  notes?: string;
+  archived?: boolean;
   status: 'Current' | 'Planned' | 'Future' | 'Completed';
   progress: number;
   milestones: string[];
@@ -109,6 +136,20 @@ export interface StrategicRisk {
   status: 'Open' | 'Monitoring' | 'Mitigated';
 }
 
+export interface StrategicObjective {
+  id: string;
+  objective: string;
+  keyResults: string[];
+  target: string;
+  progress: number;
+  owner: string;
+  deadline: string;
+  status: 'On track' | 'At risk' | 'Planned' | 'Achieved';
+  initiativeIds: string[];
+  projectIds: string[];
+  campaignIds: string[];
+}
+
 export interface SignatureInitiative {
   id: string;
   name: string;
@@ -116,17 +157,57 @@ export interface SignatureInitiative {
   stage: 'Concept' | 'Scoping' | 'Planning' | 'Active' | 'Complete';
   horizon: string;
   description: string;
+  budget?: number;
+  timeline?: string;
+  partnerIds?: string[];
+  campaignIds?: string[];
+  objectiveIds?: string[];
 }
 
 export interface StrategyData {
   vision: string;
   mission: string;
   positioning: string;
+  coreValues?: string[];
+  brandIdentity?: string;
+  longTermAmbition?: string;
+  strategicPriorities?: string[];
   pillars: StrategyPillar[];
   phases: ExpansionPhase[];
   fiveYearRoadmap: RoadmapYear[];
+  objectives?: StrategicObjective[];
   risks: StrategicRisk[];
   initiatives: SignatureInitiative[];
+  updatedAt: string;
+}
+
+export interface ProjectMilestone {
+  id: string;
+  title: string;
+  dueDate: string;
+  done: boolean;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  objective: string;
+  department: string;
+  priority: PriorityLevel;
+  startDate: string;
+  endDate: string;
+  status: ProjectStatus;
+  progress: number;
+  budget: number;
+  campaignIds: string[];
+  partnerIds: string[];
+  objectiveId: string;
+  initiativeId: string;
+  milestones: ProjectMilestone[];
+  notes: string;
+  archived: boolean;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -137,6 +218,7 @@ export interface ContentItem {
   format: string;
   category: ContentCategory;
   status: ContentStatus;
+  approvalStatus?: ContentApprovalStatus;
   priority: PriorityLevel;
   hook: string;
   script: string;
@@ -144,6 +226,7 @@ export interface ContentItem {
   caption: string;
   hashtags: string;
   creativeDirection: string;
+  visualNotes?: string;
   callToAction: string;
   assetRef: string;
   plannedDate: string;
@@ -172,6 +255,7 @@ export interface Campaign {
   name: string;
   isSignature: boolean;
   objective: string;
+  concept?: string;
   description: string;
   targetAudience: string;
   platforms: Platform[];
@@ -182,10 +266,13 @@ export interface Campaign {
   goals: string[];
   deliverables: string[];
   marketingPlan: string;
+  creativeDirection?: string;
   partnerIds: string[];
+  projectId?: string;
   contentMix: ContentMixItem[];
   performanceNotes: string;
   resultsSummary: string;
+  lessonsLearned?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -206,6 +293,9 @@ export interface TaskItem {
   featureId: string;
   contentId: string;
   partnerId: string;
+  projectId?: string;
+  department?: string;
+  objectiveId?: string;
   project: string;
   subtasks: SubTask[];
   notes: string;
@@ -309,6 +399,16 @@ export interface UserFeedback {
   date: string;
 }
 
+export interface ProductRelease {
+  id: string;
+  version: string;
+  title: string;
+  targetDate: string;
+  status: 'Planned' | 'In progress' | 'Testing' | 'Released';
+  featureIds: string[];
+  notes: string;
+}
+
 export interface RevenueStream {
   id: string;
   name: string;
@@ -410,6 +510,7 @@ export interface AppState {
   targets: ChannelTargets;
   targets90d: NinetyDayTargets;
   strategy: StrategyData;
+  projects: Project[];
   content: ContentItem[];
   campaigns: Campaign[];
   tasks: TaskItem[];
@@ -418,6 +519,7 @@ export interface AppState {
   productFeatures: ProductFeature[];
   productBugs: ProductBug[];
   userFeedback: UserFeedback[];
+  productReleases: ProductRelease[];
   revenueStreams: RevenueStream[];
   expenses: ExpenseEntry[];
   experiments: GrowthExperiment[];

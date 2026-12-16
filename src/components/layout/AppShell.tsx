@@ -7,6 +7,7 @@ import {
   CheckSquare,
   Compass,
   FileText,
+  FolderKanban,
   Handshake,
   Home,
   Layers,
@@ -43,7 +44,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'partnerships', label: 'Partnerships CRM', shortLabel: 'Partners', icon: Handshake, iconWell: 'bg-[#ECFDF5] text-[#059669]', group: 'Growth & Marketing' },
   { id: 'product', label: 'Product & Tech', shortLabel: 'Product', icon: Layers, iconWell: 'bg-[#F5F3FF] text-[#7C3AED]', group: 'Company & Product' },
   { id: 'business', label: 'Business & Revenue', shortLabel: 'Revenue', icon: Briefcase, iconWell: 'bg-[#FFFBEB] text-[#D97706]', group: 'Company & Product' },
-  { id: 'tasks', label: 'Tasks & Operations', shortLabel: 'Tasks', icon: CheckSquare, iconWell: 'bg-[#EFF6FF] text-[#2563EB]', group: 'Operations & System' },
+  { id: 'tasks', label: 'Projects & Tasks', shortLabel: 'Tasks', icon: CheckSquare, iconWell: 'bg-[#EFF6FF] text-[#2563EB]', group: 'Operations & System' },
   { id: 'analytics', label: 'Insights & Analytics', shortLabel: 'Insights', icon: BarChart3, iconWell: 'bg-[#ECFEFF] text-[#0891B2]', group: 'Operations & System' },
   { id: 'notes', label: 'Founder Workspace', shortLabel: 'Workspace', icon: NotebookPen, iconWell: 'bg-[#F5F3FF] text-[#7C3AED]', group: 'Operations & System' },
   { id: 'settings', label: 'Settings & Data', shortLabel: 'Settings', icon: Settings, iconWell: 'bg-[#F3F4F6] text-[#374151]', group: 'Operations & System' },
@@ -58,6 +59,7 @@ const QUICK_CREATE_OPTIONS: Array<{
 }> = [
   { target: 'content', label: 'Content Idea', hint: 'Post or reel', icon: FileText, well: 'bg-[#EFF6FF] text-[#2563EB]' },
   { target: 'task', label: 'New Task', hint: 'Action item', icon: CheckSquare, well: 'bg-[#ECFDF5] text-[#059669]' },
+  { target: 'project', label: 'New Project', hint: 'Milestones & ops', icon: FolderKanban, well: 'bg-[#EEF2FF] text-[#3730A3]' },
   { target: 'campaign', label: 'Campaign', hint: 'Sprint or event', icon: Megaphone, well: 'bg-[#FEF2F2] text-[#DC2626]' },
   { target: 'partnership', label: 'Partner Lead', hint: 'CRM prospect', icon: Handshake, well: 'bg-[#FFF3EC] text-[#E85000]' },
   { target: 'feature', label: 'Product Item', hint: 'App roadmap', icon: Layers, well: 'bg-[#F5F3FF] text-[#7C3AED]' },
@@ -423,7 +425,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div
             ref={mobileCreateSheetRef}
-            className="w-full bg-white rounded-t-[28px] px-5 pt-3 pb-7 pb-safe max-h-[82dvh] overflow-y-auto shadow-2xl"
+            className="w-full bg-white rounded-t-[28px] px-5 pt-3 pb-7 pb-safe max-h-[82dvh] overflow-y-auto shadow-2xl animate-sheet-up"
           >
             <div className="w-10 h-1 rounded-full bg-[#D1D5DB] mx-auto mb-4" aria-hidden="true" />
             <h2 className="text-lg font-bold text-[#111318] text-center mb-5">Quick Add</h2>
@@ -457,7 +459,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             if (e.target === e.currentTarget) setMoreOpen(false);
           }}
         >
-          <div className="w-full bg-white rounded-t-[28px] px-5 pt-3 pb-7 pb-safe max-h-[86dvh] overflow-y-auto shadow-2xl">
+          <div className="w-full bg-white rounded-t-[28px] px-5 pt-3 pb-7 pb-safe max-h-[86dvh] overflow-y-auto shadow-2xl animate-sheet-up">
             <div className="w-10 h-1 rounded-full bg-[#D1D5DB] mx-auto mb-4" aria-hidden="true" />
             <h2 className="text-lg font-bold text-[#111318] text-center mb-5">RADAA HQ</h2>
             <div className="grid grid-cols-3 gap-3">
@@ -498,7 +500,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             if (e.target === e.currentTarget) setActivityOpen(false);
           }}
         >
-          <div className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-2xl p-5 pb-safe max-h-[82dvh] flex flex-col shadow-2xl">
+          <div className="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-2xl p-5 pb-safe max-h-[82dvh] flex flex-col shadow-2xl animate-sheet-up">
             <div className="sm:hidden w-10 h-1 rounded-full bg-[#D1D5DB] mx-auto mb-3" aria-hidden="true" />
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-base font-bold text-[#111318]">Recent Activity</h2>
