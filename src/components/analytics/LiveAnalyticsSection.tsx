@@ -25,6 +25,7 @@ import type {
   LiveSourceReport,
   WindsorAnalyticsPayload,
 } from '../../types/analyticsIntegrations';
+import { extractOptionalAnalyticsError, safeText } from '../../utils/analyticsErrors';
 import { formatNairobiDateTime, formatShortDate, getNairobiDateRange } from '../../utils/dates';
 import { inputClass, PrimaryButton, SecondaryButton, StatusText } from '../ui/Primitives';
 
@@ -66,15 +67,15 @@ function MetricDisplayCell({
     } else {
       display = 'Unavailable';
       valueClass = 'text-[#626975] text-sm font-semibold';
-      subnote = typeof metric.note === 'string' && metric.note ? metric.note : 'No value returned';
+      subnote = safeText(metric.note, 'No value returned') || 'No value returned';
     }
   }
 
   return (
     <div className="rounded-xl bg-[#F8F9FA] border border-[#ECEEF2] p-3">
-      <div className="text-[11px] font-medium text-[#626975] truncate">{label}</div>
+      <div className="text-[11px] font-medium text-[#626975] truncate">{safeText(label)}</div>
       <div className={`font-mono-num mt-1 leading-tight ${valueClass}`}>{display}</div>
-      {subnote && <div className="text-[10px] text-[#626975] mt-1 truncate">{subnote}</div>}
+      {subnote && <div className="text-[10px] text-[#626975] mt-1 truncate">{safeText(subnote)}</div>}
     </div>
   );
 }
@@ -101,6 +102,8 @@ function PlatformLiveCard({
     typeof report?.metrics === 'object' &&
     !Array.isArray(report?.metrics);
 
+  const reportErrorText = extractOptionalAnalyticsError(report?.errorMessage);
+
   const statusInfo = locked
     ? { label: 'Locked', tone: 'neutral' as const }
     : !report
@@ -120,19 +123,19 @@ function PlatformLiveCard({
               Live connected data · Windsor.ai
             </div>
             <h3 className="text-base font-bold text-[#0C0D0F] mt-0.5">
-              {title} <span className="font-normal text-[#626975]">({handle})</span>
+              {safeText(title)} <span className="font-normal text-[#626975]">({safeText(handle)})</span>
             </h3>
             <div className="text-[11px] font-mono-num text-[#626975] mt-0.5 truncate">
-              Account ID: {accountId}
+              Account ID: {safeText(accountId)}
             </div>
           </div>
           <StatusText label={statusInfo.label} tone={statusInfo.tone} />
         </div>
 
-        {report?.status === 'error' && report.errorMessage && (
+        {report?.status === 'error' && reportErrorText && (
           <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-xs text-[#B91C1C] flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{report.errorMessage}</span>
+            <span>{reportErrorText}</span>
           </div>
         )}
 
@@ -198,7 +201,8 @@ export function LiveAnalyticsOverview({
 
   const daysNum = period === '7d' ? 7 : period === '90d' ? 90 : 30;
   const fallbackWindow = getNairobiDateRange(daysNum);
-  const windowLabel = `${payload?.dateFrom ?? fallbackWindow.dateFrom} to ${payload?.dateTo ?? fallbackWindow.dateTo}`;
+  const windowLabel = `${safeText(payload?.dateFrom, fallbackWindow.dateFrom) || fallbackWindow.dateFrom} to ${safeText(payload?.dateTo, fallbackWindow.dateTo) || fallbackWindow.dateTo}`;
+  const errorText = extractOptionalAnalyticsError(error);
 
   const handleSubmitToken = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,6 +214,7 @@ export function LiveAnalyticsOverview({
   };
 
   const chartReport = payload?.sources?.[chartSource];
+  const chartErrorText = extractOptionalAnalyticsError(chartReport?.errorMessage);
   const rawTimeseries = Array.isArray(chartReport?.timeseries) ? chartReport.timeseries : [];
   const chartRows = rawTimeseries
     .filter((pt): pt is NonNullable<typeof pt> => Boolean(pt && typeof pt === 'object'))
@@ -302,11 +307,11 @@ export function LiveAnalyticsOverview({
           </div>
         )}
 
-        {error && (
+        {errorText && (
           <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-3.5 text-xs text-[#B91C1C] flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <div className="font-semibold">{error}</div>
+              <div className="font-semibold">{errorText}</div>
               {gateState === 'unconfigured' && (
                 <div className="mt-1 text-[#7F1D1D]">
                   Vercel environment variables required: WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN.
@@ -322,7 +327,7 @@ export function LiveAnalyticsOverview({
               Reporting period: <strong className="text-[#0C0D0F] font-mono-num">{windowLabel}</strong> (Africa/Nairobi)
             </span>
             <span className="font-mono-num">
-              Last successful refresh: <strong className="text-[#0C0D0F]">{formatNairobiDateTime(payload.fetchedAt)}</strong>
+              Last successful refresh: <strong className="text-[#0C0D0F]">{formatNairobiDateTime(safeText(payload.fetchedAt))}</strong>
             </span>
           </div>
         )}
@@ -400,7 +405,7 @@ export function LiveAnalyticsOverview({
           {chartRows.length === 0 ? (
             <div className="h-44 rounded-xl bg-[#F8F9FA] border border-[#ECEEF2] flex items-center justify-center p-4 text-center text-xs text-[#626975]">
               {chartReport?.status === 'error'
-                ? chartReport.errorMessage || 'Could not load trend data for this connector.'
+                ? chartErrorText || 'Could not load trend data for this connector.'
                 : 'No dated rows were returned by Windsor for this platform and reporting period.'}
             </div>
           ) : (

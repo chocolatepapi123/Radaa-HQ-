@@ -203,16 +203,25 @@ async function queryWindsorUpstream(opts: {
       parsed = null;
     }
 
+    const extractUpstreamMessage = (obj: unknown, fallback: string): string => {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return fallback;
+      const r = obj as Record<string, unknown>;
+      if (typeof r.message === 'string' && r.message.trim()) return r.message.trim();
+      if (typeof r.error === 'string' && r.error.trim()) return r.error.trim();
+      if (r.error && typeof r.error === 'object' && !Array.isArray(r.error)) {
+        const nested = r.error as Record<string, unknown>;
+        if (typeof nested.message === 'string' && nested.message.trim()) return nested.message.trim();
+        if (typeof nested.code === 'string' && nested.code.trim()) return `Windsor error (${nested.code.trim()})`;
+      }
+      if (typeof r.detail === 'string' && r.detail.trim()) return r.detail.trim();
+      return fallback;
+    };
+
     if (!response.ok) {
-      const upstreamMsg =
-        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-          ? String(
-              (parsed as Record<string, unknown>).error ??
-                (parsed as Record<string, unknown>).message ??
-                (parsed as Record<string, unknown>).detail ??
-                bodyText
-            )
-          : bodyText || `HTTP ${response.status}`;
+      const upstreamMsg = extractUpstreamMessage(
+        parsed,
+        bodyText || `HTTP ${response.status}`
+      );
 
       return {
         ok: false,
@@ -231,10 +240,11 @@ async function queryWindsorUpstream(opts: {
 
     if (!rawRows) {
       if (parsed && typeof parsed === 'object' && 'error' in parsed) {
+        const errMsg = extractUpstreamMessage(parsed, 'Windsor API returned an error response.');
         return {
           ok: false,
           status: 502,
-          message: sanitizeErrorMessage(String((parsed as Record<string, unknown>).error), [opts.apiKey]),
+          message: sanitizeErrorMessage(errMsg, [opts.apiKey]),
         };
       }
       return { ok: true, rows: [] };

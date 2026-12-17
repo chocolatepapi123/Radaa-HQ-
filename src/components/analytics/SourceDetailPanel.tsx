@@ -22,6 +22,7 @@ import type {
   LiveMetricValue,
   LiveSourceReport,
 } from '../../types/analyticsIntegrations';
+import { extractOptionalAnalyticsError, safeText } from '../../utils/analyticsErrors';
 import { formatNairobiDateTime, formatShortDate } from '../../utils/dates';
 import { SecondaryButton, StatusText } from '../ui/Primitives';
 
@@ -75,6 +76,7 @@ export function SourceDetailPanel({
         : undefined;
 
   const isSocial = selectedSource === 'instagram' || selectedSource === 'tiktok_organic';
+  const activeErrorText = extractOptionalAnalyticsError(activeReport?.errorMessage);
 
   const timeseries: LiveDailyPoint[] = Array.isArray(activeReport?.timeseries)
     ? activeReport.timeseries.filter(
@@ -187,7 +189,7 @@ export function SourceDetailPanel({
           </div>
 
           <div className="rounded-xl bg-[#F8F9FA] border border-[#ECEEF2] p-3.5 text-xs text-[#3F444D]">
-            {productSlot?.setupGuidance}
+            {safeText(productSlot?.setupGuidance)}
           </div>
 
           <div className="overflow-x-auto">
@@ -202,12 +204,12 @@ export function SourceDetailPanel({
               </thead>
               <tbody className="divide-y divide-[#ECEEF2]">
                 {(Array.isArray(productSlot?.plannedEvents) ? productSlot.plannedEvents : []).map((evt) => (
-                  <tr key={evt.name}>
+                  <tr key={safeText(evt.name)}>
                     <td className="py-3 px-4 font-mono-num text-xs font-semibold text-[#0C0D0F] whitespace-nowrap">
-                      {evt.name}
+                      {safeText(evt.name)}
                     </td>
-                    <td className="py-3 px-3 text-xs text-[#3F444D] whitespace-nowrap">{evt.category}</td>
-                    <td className="py-3 px-3 text-xs text-[#626975]">{evt.description}</td>
+                    <td className="py-3 px-3 text-xs text-[#3F444D] whitespace-nowrap">{safeText(evt.category)}</td>
+                    <td className="py-3 px-3 text-xs text-[#626975]">{safeText(evt.description)}</td>
                     <td className="py-3 px-4 text-right text-xs text-[#626975] whitespace-nowrap">
                       Not yet tracked
                     </td>
@@ -258,14 +260,14 @@ export function SourceDetailPanel({
             <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#ECEEF2]">
               <div>
                 <div className="text-xs text-[#626975]">
-                  Live source via Windsor.ai · Connector {activeReport.connector} · ID {activeReport.accountId}
+                  Live source via Windsor.ai · Connector {safeText(activeReport.connector)} · ID {safeText(activeReport.accountId)}
                 </div>
                 <h2 className="text-base font-bold text-[#0C0D0F] mt-0.5">
-                  {activeReport.platformName} (@{activeReport.accountName})
+                  {safeText(activeReport.platformName)} (@{safeText(activeReport.accountName)})
                 </h2>
                 <div className="text-xs text-[#626975] mt-1 font-mono-num">
-                  Window: {activeReport.dateFrom} to {activeReport.dateTo} ({activeReport.timezone}) · Last sync:{' '}
-                  {formatNairobiDateTime(activeReport.fetchedAt)}
+                  Window: {safeText(activeReport.dateFrom)} to {safeText(activeReport.dateTo)} ({safeText(activeReport.timezone, 'Africa/Nairobi')}) · Last sync:{' '}
+                  {formatNairobiDateTime(safeText(activeReport.fetchedAt))}
                 </div>
               </div>
               <StatusText
@@ -286,10 +288,10 @@ export function SourceDetailPanel({
               />
             </div>
 
-            {activeReport.status === 'error' && activeReport.errorMessage && (
+            {activeReport.status === 'error' && activeErrorText && (
               <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-3.5 text-xs text-[#B91C1C] flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{activeReport.errorMessage}</span>
+                <span>{activeErrorText}</span>
               </div>
             )}
 
@@ -304,11 +306,11 @@ export function SourceDetailPanel({
                   const hasDelta = typeof metric.delta === 'number' && Number.isFinite(metric.delta);
                   return (
                     <div
-                      key={metric.key}
+                      key={safeText(metric.key)}
                       className="rounded-xl border border-[#ECEEF2] bg-[#F8F9FA] p-3.5 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#3F444D] truncate">{metric.label || metric.key}</span>
+                        <span className="text-xs font-semibold text-[#3F444D] truncate">{safeText(metric.label, safeText(metric.key))}</span>
                         <StatusText label={state.badge} tone={state.tone} />
                       </div>
                       <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">
@@ -329,7 +331,7 @@ export function SourceDetailPanel({
                           : metric.aggregation === 'derived_sum'
                             ? 'Derived sum'
                             : 'Period sum'}
-                        {typeof metric.note === 'string' && metric.note ? ` · ${metric.note}` : ''}
+                        {safeText(metric.note) ? ` · ${safeText(metric.note)}` : ''}
                       </div>
                     </div>
                   );
@@ -398,11 +400,11 @@ export function SourceDetailPanel({
           <section className="bg-white border border-[#E3E6EB] rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#ECEEF2] flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#0C0D0F]">Daily Breakdown ({timeseries.length} day(s))</h3>
-              <span className="text-xs text-[#626975]">{activeReport.timezone || 'Africa/Nairobi'}</span>
+              <span className="text-xs text-[#626975]">{safeText(activeReport.timezone, 'Africa/Nairobi')}</span>
             </div>
             {timeseries.length === 0 ? (
               <div className="p-6 text-center text-xs text-[#626975]">
-                No daily rows returned for {activeReport.dateFrom} to {activeReport.dateTo}.
+                No daily rows returned for {safeText(activeReport.dateFrom)} to {safeText(activeReport.dateTo)}.
               </div>
             ) : (
               <div className="overflow-x-auto">

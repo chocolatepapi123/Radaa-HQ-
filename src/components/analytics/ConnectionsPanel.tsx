@@ -14,6 +14,7 @@ import type {
   LiveConnectorId,
   LiveSourceReport,
 } from '../../types/analyticsIntegrations';
+import { extractOptionalAnalyticsError, safeText } from '../../utils/analyticsErrors';
 import { formatNairobiDateTime } from '../../utils/dates';
 import { SecondaryButton, StatusText } from '../ui/Primitives';
 
@@ -82,7 +83,7 @@ export function ConnectionsPanel({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {slots.map((slot) => {
+          {(Array.isArray(slots) ? slots : []).map((slot) => {
             const liveReport =
               slot.id === 'instagram'
                 ? liveSources?.instagram
@@ -93,36 +94,42 @@ export function ConnectionsPanel({
             const badge = slotStatusTone(slot.status, liveReport, gateState);
             const isWindsorLiveSlot = slot.id === 'instagram' || slot.id === 'tiktok_organic';
             const isProductSlot = slot.id === 'radaa_product_analytics';
+            const liveErrorText = extractOptionalAnalyticsError(liveReport?.errorMessage);
+            const providerText = safeText(slot.provider);
+            const connectorIdText = safeText(slot.connectorId);
+            const accountNameText = safeText(slot.accountName);
+            const accountIdText = safeText(slot.accountId);
+            const plannedEvents = Array.isArray(slot.plannedEvents) ? slot.plannedEvents : [];
 
             return (
               <article
-                key={slot.id}
+                key={safeText(slot.id, 'slot')}
                 className="rounded-xl border border-[#E3E6EB] bg-white p-4 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-[11px] font-medium text-[#626975]">
-                        {slot.provider}
-                        {slot.connectorId ? ` · ${slot.connectorId}` : ''}
+                        {providerText}
+                        {connectorIdText ? ` · ${connectorIdText}` : ''}
                       </div>
-                      <h3 className="text-sm font-bold text-[#0C0D0F] mt-0.5">{slot.name}</h3>
+                      <h3 className="text-sm font-bold text-[#0C0D0F] mt-0.5">{safeText(slot.name)}</h3>
                     </div>
                     <StatusText label={badge.label} tone={badge.tone} />
                   </div>
 
-                  {slot.accountName && slot.accountId && (
+                  {accountNameText && accountIdText && (
                     <div className="text-xs text-[#3F444D] font-mono-num">
-                      Account @{slot.accountName} · ID {slot.accountId}
+                      Account @{accountNameText} · ID {accountIdText}
                     </div>
                   )}
 
-                  <p className="text-xs text-[#626975] leading-relaxed">{slot.description}</p>
+                  <p className="text-xs text-[#626975] leading-relaxed">{safeText(slot.description)}</p>
 
-                  {liveReport?.status === 'error' && liveReport.errorMessage && (
+                  {liveReport?.status === 'error' && liveErrorText && (
                     <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-xs text-[#B91C1C] flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{liveReport.errorMessage}</span>
+                      <span>{liveErrorText}</span>
                     </div>
                   )}
 
@@ -130,20 +137,25 @@ export function ConnectionsPanel({
                     <div className="text-[11px] text-[#626975] font-mono-num flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 text-[#15803D] font-semibold">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Synced {formatNairobiDateTime(liveReport.fetchedAt)}
+                        Synced {formatNairobiDateTime(safeText(liveReport.fetchedAt))}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span>{liveReport.rowsCount} daily row(s)</span>
+                      <span>
+                        {typeof liveReport.rowsCount === 'number' && Number.isFinite(liveReport.rowsCount)
+                          ? liveReport.rowsCount
+                          : 0}{' '}
+                        daily row(s)
+                      </span>
                     </div>
                   )}
 
-                  {slot.plannedEvents && slot.plannedEvents.length > 0 && (
+                  {plannedEvents.length > 0 && (
                     <div className="pt-1">
                       <div className="text-[11px] font-semibold text-[#3F444D] mb-1.5">
-                        Planned consumer app events ({slot.plannedEvents.length}):
+                        Planned consumer app events ({plannedEvents.length}):
                       </div>
                       <div className="text-[11px] font-mono-num text-[#626975] leading-relaxed">
-                        {slot.plannedEvents.map((e) => e.name).join(' · ')}
+                        {plannedEvents.map((e) => safeText(e.name)).filter(Boolean).join(' · ')}
                       </div>
                     </div>
                   )}
@@ -156,7 +168,7 @@ export function ConnectionsPanel({
                     ) : !isWindsorLiveSlot ? (
                       <Clock className="w-3.5 h-3.5 shrink-0" />
                     ) : null}
-                    <span className="truncate">{slot.setupGuidance}</span>
+                    <span className="truncate">{safeText(slot.setupGuidance)}</span>
                   </span>
 
                   {(isWindsorLiveSlot || isProductSlot) && (

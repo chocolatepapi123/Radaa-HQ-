@@ -1,11 +1,16 @@
 import { useCallback, useRef, useState } from 'react';
 import type {
-  AnalyticsApiError,
   AnalyticsPeriod,
   IntegrationSlotInfo,
   SourcesStatusResponse,
   WindsorAnalyticsPayload,
 } from '../types/analyticsIntegrations';
+import {
+  extractAnalyticsErrorCode,
+  formatAnalyticsError,
+  normalizeSourcesStatus,
+  normalizeWindsorPayload,
+} from '../utils/analyticsErrors';
 
 export type GateState =
   | 'locked'
@@ -168,6 +173,14 @@ export function useAnalyticsIntegrations() {
   const [payload, setPayload] = useState<WindsorAnalyticsPayload | null>(null);
   const [sourcesStatus, setSourcesStatus] = useState<SourcesStatusResponse | null>(null);
 
+  const setSafeError = useCallback((rawError: unknown, fallback?: string) => {
+    if (rawError === null || rawError === undefined) {
+      setError(null);
+      return;
+    }
+    setError(formatAnalyticsError(rawError, fallback));
+  }, []);
+
   const fetchLive = useCallback(
     async (opts?: { tokenOverride?: string; nextPeriod?: AnalyticsPeriod }) => {
       const token = (opts?.tokenOverride ?? tokenRef.current).trim();
@@ -176,17 +189,17 @@ export function useAnalyticsIntegrations() {
       if (!token) {
         setGateState('locked');
         setHasToken(false);
-        setError('Enter your founder access token to unlock live analytics.');
+        setSafeError('Enter your founder access token to unlock live analytics.');
         return false;
       }
 
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        setError('You appear to be offline. Live Windsor analytics require an internet connection.');
+        setSafeError('You appear to be offline. Live Windsor analytics require an internet connection.');
         return false;
       }
 
       setLoading(true);
-      setError(null);
+      setSafeError(null);
 
       try {
         const headers: HeadersInit = {
@@ -203,38 +216,34 @@ export function useAnalyticsIntegrations() {
           }),
         ]);
 
-        const sourcesJson = (await sourcesRes.json().catch(() => null)) as
-          | SourcesStatusResponse
-          | AnalyticsApiError
-          | null;
-        const windsorJson = (await windsorRes.json().catch(() => null)) as
-          | WindsorAnalyticsPayload
-          | AnalyticsApiError
-          | null;
+        const sourcesJson: unknown = await sourcesRes.json().catch(() => null);
+        const windsorJson: unknown = await windsorRes.json().catch(() => null);
+
+        const normalizedSources = sourcesRes.ok ? normalizeSourcesStatus(sourcesJson) : null;
 
         if (!windsorRes.ok) {
-          const apiErr = windsorJson as AnalyticsApiError | null;
-          const code = apiErr?.code;
+          const code = extractAnalyticsErrorCode(windsorJson);
+          const fallbackMsg = `Live analytics request failed (HTTP ${windsorRes.status}).`;
 
           if (code === 'ACCESS_GATE_NOT_CONFIGURED') {
             setGateState('unconfigured');
-            setError(
-              apiErr?.error ??
-                'Server access gate missing. Configure RADAA_HQ_ACCESS_TOKEN in Vercel environment variables.'
+            setSafeError(
+              windsorJson,
+              'Server access gate missing. Configure RADAA_HQ_ACCESS_TOKEN in Vercel environment variables.'
             );
             return false;
           }
 
           if (code === 'WINDSOR_KEY_MISSING') {
-            if (sourcesRes.ok && sourcesJson && 'slots' in sourcesJson) {
-              setSourcesStatus(sourcesJson);
+            if (normalizedSources) {
+              setSourcesStatus(normalizedSources);
             }
             tokenRef.current = token;
             setHasToken(true);
             setGateState('key_missing');
-            setError(
-              apiErr?.error ??
-                'WINDSOR_API_KEY is not configured in server environment variables.'
+            setSafeError(
+              windsorJson,
+              'WINDSOR_API_KEY is not configured in server environment variables.'
             );
             return false;
           }
@@ -244,46 +253,40 @@ export function useAnalyticsIntegrations() {
             setHasToken(false);
             setGateState('locked');
             setPayload(null);
-            setError(apiErr?.error ?? 'Invalid founder access token.');
+            setSafeError(windsorJson, 'Invalid founder access token.');
             return false;
           }
 
           setGateState('error');
-          setError(apiErr?.error ?? `Live analytics request failed (HTTP ${windsorRes.status}).`);
+          setSafeError(windsorJson, fallbackMsg);
           return false;
         }
 
-        if (sourcesRes.ok && sourcesJson && 'slots' in sourcesJson) {
-          setSourcesStatus(sourcesJson);
+        if (normalizedSources) {
+          setSourcesStatus(normalizedSources);
         }
 
-        if (
-          windsorJson &&
-          typeof windsorJson === 'object' &&
-          'sources' in windsorJson &&
-          windsorJson.sources &&
-          typeof windsorJson.sources === 'object' &&
-          !Array.isArray(windsorJson.sources)
-        ) {
+        const normalizedPayload = normalizeWindsorPayload(windsorJson);
+        if (normalizedPayload) {
           tokenRef.current = token;
           setHasToken(true);
           setGateState('unlocked');
-          setPayload(windsorJson);
+          setPayload(normalizedPayload);
           return true;
         }
 
         setGateState('error');
-        setError('Unexpected response format from live analytics endpoint.');
+        setSafeError(windsorJson, 'Unexpected response format from live analytics endpoint.');
         return false;
-      } catch {
+      } catch (err) {
         setGateState('error');
-        setError('Could not reach the server-side analytics endpoint.');
+        setSafeError(err, 'Could not reach the server-side analytics endpoint.');
         return false;
       } finally {
         setLoading(false);
       }
     },
-    [period]
+    [period, setSafeError]
   );
 
   const changePeriod = useCallback(
@@ -302,8 +305,8 @@ export function useAnalyticsIntegrations() {
     setGateState('locked');
     setPayload(null);
     setSourcesStatus(null);
-    setError(null);
-  }, []);
+    setSafeError(null);
+  }, [setSafeError]);
 
   return {
     hasToken,

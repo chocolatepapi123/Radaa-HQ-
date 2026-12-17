@@ -37,6 +37,7 @@ import { NAIROBI_WEEKLY_RHYTHM } from '../../data/executionSeeds';
 import { DEFAULT_DASHBOARD_ORDER, starterDashboardBanners } from '../../data/seedData';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { ProductArea } from '../../types/growth';
+import { extractOptionalAnalyticsError } from '../../utils/analyticsErrors';
 import {
   formatNairobiDateTime,
   formatRelativeTimestamp,
@@ -436,6 +437,8 @@ export function DashboardPage() {
           return 'Unavailable';
         };
 
+        const analyticsLiveErrorText = extractOptionalAnalyticsError(analyticsLive.error);
+
         return (
           <section key={id} className="surface-card p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-3">
@@ -485,15 +488,15 @@ export function DashboardPage() {
                 <span className="font-bold text-[#111318]">Live connected social</span>
                 <span
                   className={`font-semibold ${
-                    analyticsLive.hasToken && !analyticsLive.error
+                    analyticsLive.hasToken && !analyticsLiveErrorText
                       ? 'text-[#15803D]'
-                      : analyticsLive.error
+                      : analyticsLiveErrorText
                         ? 'text-[#B91C1C]'
                         : 'text-[#6A707C]'
                   }`}
                 >
                   {analyticsLive.hasToken
-                    ? analyticsLive.error
+                    ? analyticsLiveErrorText
                       ? 'Attention needed'
                       : 'Unlocked'
                     : 'Locked'}
@@ -509,8 +512,8 @@ export function DashboardPage() {
                     </span>
                   </span>
                 </div>
-              ) : analyticsLive.error && !analyticsLive.payload ? (
-                <div className="text-xs text-[#B91C1C]">{analyticsLive.error}</div>
+              ) : analyticsLiveErrorText && !analyticsLive.payload ? (
+                <div className="text-xs text-[#B91C1C]">{analyticsLiveErrorText}</div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
