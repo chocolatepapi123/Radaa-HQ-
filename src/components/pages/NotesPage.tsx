@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Archive, Check, CheckSquare, Edit3, ExternalLink, FileText, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { WEEKLY_REVIEW_QUESTIONS } from '../../data/executionSeeds';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { DecisionLogItem, FounderNote, NoteCategory, PeriodicReview } from '../../types/growth';
+import type { AttachmentRef, DecisionLogItem, FounderNote, NoteCategory, PeriodicReview } from '../../types/growth';
 import { formatRelativeTimestamp, formatShortDate, getTodayISO, isOverdue } from '../../utils/dates';
+import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -65,6 +66,7 @@ export function NotesPage() {
   const [nCat, setNCat] = useState<NoteCategory>('Founder note');
   const [nBody, setNBody] = useState('');
   const [nPinned, setNPinned] = useState(false);
+  const [nAttachments, setNAttachments] = useState<AttachmentRef[]>([]);
 
   // Decision modal
   const [decModal, setDecModal] = useState(false);
@@ -96,6 +98,7 @@ export function NotesPage() {
     setNCat('Founder note');
     setNBody('');
     setNPinned(false);
+    setNAttachments([]);
     setNoteModal({ open: true, editing: null });
   };
 
@@ -112,13 +115,21 @@ export function NotesPage() {
     setNCat(n.category);
     setNBody(n.body);
     setNPinned(n.pinned);
+    setNAttachments(n.attachments ?? []);
     setNoteModal({ open: true, editing: n });
   };
 
   const saveNote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nTitle.trim() && !nBody.trim()) return;
-    const payload = { title: nTitle.trim() || 'Untitled note', category: nCat, body: nBody.trim(), pinned: nPinned, archived: noteModal.editing?.archived ?? false };
+    if (!nTitle.trim() && !nBody.trim() && nAttachments.length === 0) return;
+    const payload = {
+      title: nTitle.trim() || 'Untitled note',
+      category: nCat,
+      body: nBody.trim(),
+      attachments: nAttachments.length > 0 ? nAttachments : undefined,
+      pinned: nPinned,
+      archived: noteModal.editing?.archived ?? false,
+    };
     if (noteModal.editing) updateNote(noteModal.editing.id, payload);
     else addNote(payload);
     setNoteModal({ open: false, editing: null });
@@ -410,6 +421,7 @@ export function NotesPage() {
                     <button type="button" onClick={() => updateNote(n.id, { pinned: !n.pinned })} aria-label="Pin note" className={`p-1.5 rounded-md cursor-pointer ${n.pinned ? 'text-[var(--brand-accent)] bg-[var(--brand-accent-soft)]' : 'text-[#626975]'}`}><Pin className="w-4 h-4" /></button>
                   </div>
                   <p className="text-sm text-[#3F444D] leading-relaxed whitespace-pre-wrap flex-1">{n.body}</p>
+                  <AttachmentStrip attachments={n.attachments} maxVisible={3} />
                   <div className="pt-2.5 border-t border-[#ECEEF2] flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2">
                       <button type="button" onClick={() => convertNoteToTask(n.id)} className="text-[11px] font-semibold text-[var(--brand-accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"><CheckSquare className="w-3.5 h-3.5" /> Task</button>
@@ -530,6 +542,12 @@ export function NotesPage() {
             <label className="min-h-[42px] flex items-center gap-2 text-sm font-medium cursor-pointer"><input type="checkbox" checked={nPinned} onChange={(e) => setNPinned(e.target.checked)} className="w-4 h-4 accent-[var(--brand-accent)]" /> Pin note</label>
           </div>
           <div><FieldLabel htmlFor="n-b">Body</FieldLabel><textarea id="n-b" value={nBody} onChange={(e) => setNBody(e.target.value)} className={`${textareaClass} min-h-[150px]`} /></div>
+          <AttachmentField
+            label="Images, whiteboards & files"
+            value={nAttachments}
+            onChange={setNAttachments}
+            category="Founder Notes"
+          />
         </form>
       </Modal>
 

@@ -13,9 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { Partnership, PartnerStage } from '../../types/growth';
+import type { AttachmentRef, Partnership, PartnerStage } from '../../types/growth';
 import { formatShortDate, isOverdue } from '../../utils/dates';
 import { downloadCsv } from '../../utils/exportCsv';
+import { AttachmentCountBadge, AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -83,6 +84,7 @@ export function PartnershipsPage() {
   const [expectedValue, setExpectedValue] = useState('');
   const [outcome, setOutcome] = useState('');
   const [notes, setNotes] = useState('');
+  const [attachments, setAttachments] = useState<AttachmentRef[]>([]);
 
   const openCreate = () => {
     setEditing(null);
@@ -99,6 +101,7 @@ export function PartnershipsPage() {
     setExpectedValue('');
     setOutcome('');
     setNotes('');
+    setAttachments([]);
     setHistoryEntry('');
     setModalOpen(true);
   };
@@ -125,6 +128,7 @@ export function PartnershipsPage() {
     setExpectedValue(p.expectedValue);
     setOutcome(p.outcome);
     setNotes(p.notes);
+    setAttachments(p.attachments ?? []);
     setHistoryEntry('');
     setModalOpen(true);
   };
@@ -145,6 +149,7 @@ export function PartnershipsPage() {
       campaignId,
       expectedValue: expectedValue.trim(),
       outcome: outcome.trim(),
+      attachments: attachments.length > 0 ? attachments : undefined,
       notes: notes.trim(),
       history: editing?.history ?? [],
     };
@@ -328,6 +333,7 @@ export function PartnershipsPage() {
                     </div>
                   </div>
                   {p.opportunity && <p className="text-xs text-[#3E434E] leading-relaxed">{p.opportunity}</p>}
+                  <AttachmentStrip attachments={p.attachments} maxVisible={3} />
                   <div className="pt-2 border-t border-[#ECEEF2] flex items-center justify-between gap-2">
                     <select
                       value={p.stage}
@@ -364,7 +370,10 @@ export function PartnershipsPage() {
                   return (
                     <tr key={p.id} className="hover:bg-[#FAFBFD]">
                       <td className="py-3 px-4">
-                        <div className="font-bold text-[#111318]">{p.organization}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-[#111318]">{p.organization}</span>
+                          <AttachmentCountBadge attachments={p.attachments} onClick={() => openEdit(p)} />
+                        </div>
                         <div className="text-xs text-[#6A707C]">{p.opportunity}{camp ? ` · ${camp.name}` : ''}</div>
                       </td>
                       <td className="py-3 px-4 text-xs text-[#3E434E] whitespace-nowrap">{p.category}</td>
@@ -427,6 +436,12 @@ export function PartnershipsPage() {
             <div><FieldLabel htmlFor="pr-val">Expected value</FieldLabel><input id="pr-val" value={expectedValue} onChange={(e) => setExpectedValue(e.target.value)} className={inputClass} /></div>
           </div>
           <div><FieldLabel htmlFor="pr-notes">Notes</FieldLabel><textarea id="pr-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} /></div>
+          <AttachmentField
+            label="Venue photos, rate cards & proposals"
+            value={attachments}
+            onChange={setAttachments}
+            category="Partnerships"
+          />
 
           {liveEditing && (
             <div className="pt-3 border-t border-[#ECEEF2] space-y-2.5">

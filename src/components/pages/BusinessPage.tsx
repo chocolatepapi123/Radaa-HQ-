@@ -11,9 +11,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { ExpenseEntry, RevenueStream } from '../../types/growth';
+import type { AttachmentRef, ExpenseEntry, RevenueStream } from '../../types/growth';
 import { formatShortDate, getTodayISO } from '../../utils/dates';
 import { downloadCsv } from '../../utils/exportCsv';
+import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -50,6 +51,7 @@ export function BusinessPage() {
   const [rPartner, setRPartner] = useState('');
   const [rCampaign, setRCampaign] = useState('');
   const [rNotes, setRNotes] = useState('');
+  const [rAttachments, setRAttachments] = useState<AttachmentRef[]>([]);
 
   const [expModal, setExpModal] = useState<{ open: boolean; editing: ExpenseEntry | null }>({ open: false, editing: null });
   const [eDate, setEDate] = useState(getTodayISO());
@@ -58,6 +60,7 @@ export function BusinessPage() {
   const [eAmount, setEAmount] = useState('');
   const [eCampaign, setECampaign] = useState('');
   const [eNotes, setENotes] = useState('');
+  const [eAttachments, setEAttachments] = useState<AttachmentRef[]>([]);
 
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'rev' | 'exp'; id: string; label: string } | null>(null);
 
@@ -68,6 +71,7 @@ export function BusinessPage() {
     setEAmount(exp ? String(exp.amount) : '');
     setECampaign(exp?.campaignId ?? '');
     setENotes(exp?.notes ?? '');
+    setEAttachments(exp?.attachments ?? []);
     setExpModal({ open: true, editing: exp });
   };
 
@@ -115,6 +119,7 @@ export function BusinessPage() {
     setRPartner(r?.partnerId ?? '');
     setRCampaign(r?.campaignId ?? '');
     setRNotes(r?.notes ?? '');
+    setRAttachments(r?.attachments ?? []);
     setRevModal({ open: true, editing: r });
   };
 
@@ -130,6 +135,7 @@ export function BusinessPage() {
       pricingModel: rPricing.trim(),
       partnerId: rPartner,
       campaignId: rCampaign,
+      attachments: rAttachments.length > 0 ? rAttachments : undefined,
       notes: rNotes.trim(),
     };
     if (revModal.editing) updateRevenueStream(revModal.editing.id, payload);
@@ -146,6 +152,7 @@ export function BusinessPage() {
       category: eCat.trim() || 'Operations',
       amount: Math.max(0, Number(eAmount) || 0),
       campaignId: eCampaign,
+      attachments: eAttachments.length > 0 ? eAttachments : undefined,
       notes: eNotes.trim(),
     };
     if (expModal.editing) updateExpense(expModal.editing.id, payload);
@@ -153,6 +160,7 @@ export function BusinessPage() {
     setELabel('');
     setEAmount('');
     setENotes('');
+    setEAttachments([]);
     setExpModal({ open: false, editing: null });
   };
 
@@ -321,6 +329,7 @@ export function BusinessPage() {
                       </span>
                     )}
                   </div>
+                  <AttachmentStrip attachments={stream.attachments} maxVisible={3} />
                 </div>
               </article>
             );
@@ -378,6 +387,7 @@ export function BusinessPage() {
                       </span>
                     )}
                   </div>
+                  <AttachmentStrip attachments={exp.attachments} maxVisible={3} />
                 </div>
               </article>
             );
@@ -413,6 +423,12 @@ export function BusinessPage() {
             <div><FieldLabel htmlFor="rv-c">Linked campaign</FieldLabel><select id="rv-c" value={rCampaign} onChange={(e) => setRCampaign(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
           </div>
           <div><FieldLabel htmlFor="rv-notes">Notes</FieldLabel><textarea id="rv-notes" value={rNotes} onChange={(e) => setRNotes(e.target.value)} className={textareaClass} /></div>
+          <AttachmentField
+            label="Rate cards, invoices & agreements"
+            value={rAttachments}
+            onChange={setRAttachments}
+            category="Business Revenue"
+          />
         </form>
       </Modal>
 
@@ -439,6 +455,12 @@ export function BusinessPage() {
             <div><FieldLabel htmlFor="ex-camp">Campaign</FieldLabel><select id="ex-camp" value={eCampaign} onChange={(e) => setECampaign(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
           </div>
           <div><FieldLabel htmlFor="ex-notes">Notes</FieldLabel><textarea id="ex-notes" value={eNotes} onChange={(e) => setENotes(e.target.value)} className={textareaClass} /></div>
+          <AttachmentField
+            label="Receipts & M-Pesa screenshots"
+            value={eAttachments}
+            onChange={setEAttachments}
+            category="Expenses"
+          />
         </form>
       </Modal>
 

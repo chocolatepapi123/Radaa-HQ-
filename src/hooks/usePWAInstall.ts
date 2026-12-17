@@ -124,3 +124,49 @@ export function useOnlineStatus(): boolean {
 
   return isOnline;
 }
+
+export type OfflineCacheStatus = 'active' | 'syncing' | 'unsupported';
+
+export function useOfflineCacheStatus(): OfflineCacheStatus {
+  const [status, setStatus] = useState<OfflineCacheStatus>(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return 'unsupported';
+    }
+    return navigator.serviceWorker.controller ? 'active' : 'syncing';
+  });
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      setStatus('unsupported');
+      return;
+    }
+
+    let cancelled = false;
+    const markReady = () => {
+      if (!cancelled) setStatus('active');
+    };
+
+    if (navigator.serviceWorker.controller) {
+      setStatus('active');
+    }
+
+    navigator.serviceWorker.ready
+      .then((reg) => {
+        if (reg.active) markReady();
+      })
+      .catch(() => {
+        // Ignore SW readiness error in restricted frames
+      });
+
+    window.addEventListener('radaa:sw-ready', markReady);
+    navigator.serviceWorker.addEventListener('controllerchange', markReady);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('radaa:sw-ready', markReady);
+      navigator.serviceWorker.removeEventListener('controllerchange', markReady);
+    };
+  }, []);
+
+  return status;
+}

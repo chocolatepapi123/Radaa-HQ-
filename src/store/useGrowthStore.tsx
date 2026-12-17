@@ -33,6 +33,7 @@ import type {
 } from '../types/growth';
 import { applyAccentCssVars } from '../utils/colorExtract';
 import { getTodayISO, makeId } from '../utils/dates';
+import { importMediaFromEntries } from './mediaVault';
 import {
   getStoredPayloadBytes,
   loadPersistedState,
@@ -523,6 +524,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
             { id: makeId('st'), text: `Write final caption for ${item.platform}`, done: Boolean(item.caption) },
             { id: makeId('st'), text: 'Publish & log metrics', done: false },
           ],
+          attachments: item.attachments,
           notes: item.creativeDirection || item.hook,
           completedAt: '',
           createdAt: now,
@@ -1235,6 +1237,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         partnerId: '',
         project: note.category,
         subtasks: [],
+        attachments: note.attachments,
         notes: note.body,
         completedAt: '',
         createdAt: now,
@@ -1273,6 +1276,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         visualNotes: '',
         callToAction: '',
         assetRef: '',
+        attachments: note.attachments,
         plannedDate: '',
         publishedDate: '',
         campaignId: prev.campaigns[0]?.id ?? '',
@@ -1413,7 +1417,13 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       lastUpdated: new Date().toISOString(),
       activity: prependActivity(result.state.activity, 'Imported backup', 'Settings', 'Workspace restored from JSON'),
     });
-    showToast('Backup imported successfully.');
+    if (Array.isArray(result.mediaEntries) && result.mediaEntries.length > 0) {
+      void importMediaFromEntries(result.mediaEntries).then((count) => {
+        showToast(`Backup imported (${count} image/file attachment${count === 1 ? '' : 's'} restored).`);
+      });
+    } else {
+      showToast('Backup imported successfully.');
+    }
     return { ok: true };
   }, [showToast]);
 

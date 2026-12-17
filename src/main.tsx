@@ -6,7 +6,17 @@ import './hooks/usePWAInstall';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
-    registerSW({immediate: true});
+    registerSW({
+      immediate: true,
+      onOfflineReady() {
+        window.dispatchEvent(new CustomEvent('radaa:sw-ready'));
+      },
+      onRegisteredSW(_swUrl, registration) {
+        if (registration?.active) {
+          window.dispatchEvent(new CustomEvent('radaa:sw-ready'));
+        }
+      },
+    });
   } catch {
     // Service worker registration skipped if blocked by environment
   }

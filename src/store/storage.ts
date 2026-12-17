@@ -3,6 +3,7 @@ import { createStarterState, CURRENT_SCHEMA_VERSION, DEFAULT_DASHBOARD_ORDER } f
 import type {
   ActivityEntry,
   AppState,
+  AttachmentRef,
   BrandConfig,
   Campaign,
   ChannelPlan,
@@ -30,6 +31,7 @@ import type {
   TaskItem,
   UserFeedback,
 } from '../types/growth';
+import { exportMediaAsEntries } from './mediaVault';
 
 export const STORAGE_KEY = 'radaa_growth_hq_state_v1';
 
@@ -50,6 +52,28 @@ function asStringArray(val: unknown, fallback: string[] = []): string[] {
 
 function isObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function sanitizeAttachments(raw: unknown): AttachmentRef[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const cleaned: AttachmentRef[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!isObject(item)) continue;
+    const id = asString(item.id).trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    cleaned.push({
+      id,
+      name: asString(item.name, 'attachment'),
+      mimeType: asString(item.mimeType, 'application/octet-stream'),
+      size: Math.max(0, asNumber(item.size, 0)),
+      width: item.width !== undefined ? Math.max(0, asNumber(item.width, 0)) : undefined,
+      height: item.height !== undefined ? Math.max(0, asNumber(item.height, 0)) : undefined,
+      createdAt: asString(item.createdAt, new Date().toISOString()),
+    });
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
 }
 
 function ensureUniqueIds<T extends { id: string }>(
@@ -447,6 +471,7 @@ function sanitizeProjects(raw: unknown): Project[] {
         objectiveId: asString(p.objectiveId),
         initiativeId: asString(p.initiativeId),
         milestones,
+        attachments: sanitizeAttachments(p.attachments),
         notes: asString(p.notes),
         archived: Boolean(p.archived),
         createdAt: asString(p.createdAt, new Date().toISOString()),
@@ -492,6 +517,7 @@ function sanitizeContent(raw: unknown): ContentItem[] {
         visualNotes: asString(c.visualNotes),
         callToAction: asString(c.callToAction),
         assetRef: asString(c.assetRef),
+        attachments: sanitizeAttachments(c.attachments),
         plannedDate: asString(c.plannedDate),
         publishedDate: asString(c.publishedDate),
         campaignId: asString(c.campaignId),
@@ -551,6 +577,7 @@ function sanitizeCampaigns(raw: unknown): Campaign[] {
         performanceNotes: asString(c.performanceNotes),
         resultsSummary: asString(c.resultsSummary),
         lessonsLearned: asString(c.lessonsLearned),
+        attachments: sanitizeAttachments(c.attachments),
         createdAt: asString(c.createdAt, new Date().toISOString()),
         updatedAt: asString(c.updatedAt, new Date().toISOString()),
       };
@@ -596,6 +623,7 @@ function sanitizeTasks(raw: unknown): TaskItem[] {
         objectiveId: asString(t.objectiveId),
         project: asString(t.project, 'General'),
         subtasks,
+        attachments: sanitizeAttachments(t.attachments),
         notes: asString(t.notes),
         completedAt: asString(t.completedAt),
         createdAt: asString(t.createdAt, new Date().toISOString()),
@@ -635,6 +663,7 @@ function sanitizePartnerships(raw: unknown): Partnership[] {
         campaignId: asString(p.campaignId),
         expectedValue: asString(p.expectedValue),
         outcome: asString(p.outcome),
+        attachments: sanitizeAttachments(p.attachments),
         notes: asString(p.notes),
         history,
         createdAt: asString(p.createdAt, new Date().toISOString()),
@@ -694,6 +723,7 @@ function sanitizeFeatures(raw: unknown, fallback: ProductFeature[]): ProductFeat
       priority: (VALID_PRIORITY.has(priority) ? priority : 'Medium') as ProductFeature['priority'],
       targetRelease: asString(f.targetRelease),
       description: asString(f.description),
+      attachments: sanitizeAttachments(f.attachments),
       notes: asString(f.notes),
       createdAt: asString(f.createdAt, new Date().toISOString()),
       updatedAt: asString(f.updatedAt, new Date().toISOString()),
@@ -714,6 +744,7 @@ function sanitizeBugs(raw: unknown): ProductBug[] {
       severity: (VALID_BUG_SEV.has(sev) ? sev : 'Medium') as ProductBug['severity'],
       status: (['Open', 'Investigating', 'Resolved'].includes(status) ? status : 'Open') as ProductBug['status'],
       reportedDate: asString(b.reportedDate),
+      attachments: sanitizeAttachments(b.attachments),
       notes: asString(b.notes),
     };
   });
@@ -765,6 +796,7 @@ function sanitizeRevenue(raw: unknown, fallback: RevenueStream[]): RevenueStream
       potentialMonthly: Math.max(0, asNumber(r.potentialMonthly)),
       actualTotal: Math.max(0, asNumber(r.actualTotal)),
       pricingModel: asString(r.pricingModel),
+      attachments: sanitizeAttachments(r.attachments),
       notes: asString(r.notes),
       partnerId: asString(r.partnerId),
       campaignId: asString(r.campaignId),
@@ -781,6 +813,7 @@ function sanitizeExpenses(raw: unknown): ExpenseEntry[] {
     category: asString(e.category, 'Operations'),
     amount: Math.max(0, asNumber(e.amount)),
     campaignId: asString(e.campaignId),
+    attachments: sanitizeAttachments(e.attachments),
     notes: asString(e.notes),
   }));
 }
@@ -941,6 +974,7 @@ function sanitizeNotes(raw: unknown): FounderNote[] {
         title: asString(n.title, 'Untitled note'),
         category: (VALID_NOTE_CATEGORY.has(cat) ? cat : 'Founder note') as FounderNote['category'],
         body: asString(n.body),
+        attachments: sanitizeAttachments(n.attachments),
         archived: Boolean(n.archived),
         pinned: Boolean(n.pinned),
         createdAt: asString(n.createdAt, new Date().toISOString()),
@@ -1146,6 +1180,24 @@ export function getStoredPayloadBytes(): number {
   }
 }
 
+export function collectReferencedAttachmentIds(state: AppState): Set<string> {
+  const ids = new Set<string>();
+  const addFrom = (items?: Array<{ attachments?: AttachmentRef[] }>) => {
+    items?.forEach((item) => item.attachments?.forEach((att) => ids.add(att.id)));
+  };
+  addFrom(state.content);
+  addFrom(state.campaigns);
+  addFrom(state.projects);
+  addFrom(state.tasks);
+  addFrom(state.partnerships);
+  addFrom(state.productFeatures);
+  addFrom(state.productBugs);
+  addFrom(state.revenueStreams);
+  addFrom(state.expenses);
+  addFrom(state.notes);
+  return ids;
+}
+
 export function exportStateAsJson(state: AppState): void {
   const payload = {
     app: 'RADAA HQ',
@@ -1166,7 +1218,30 @@ export function exportStateAsJson(state: AppState): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function parseImportedJson(text: string): { state?: AppState; error?: string } {
+export async function exportFullBackupWithMedia(state: AppState): Promise<number> {
+  const mediaBlobs = await exportMediaAsEntries();
+  const payload = {
+    app: 'RADAA HQ',
+    exportedAt: new Date().toISOString(),
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    data: state,
+    mediaBlobs,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `radaa-hq-full-backup-${stamp}.json`;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return mediaBlobs.length;
+}
+
+export function parseImportedJson(text: string): { state?: AppState; mediaEntries?: unknown; error?: string } {
   try {
     const parsed: unknown = JSON.parse(text);
     const candidate = isObject(parsed) && isObject(parsed.data) ? parsed.data : parsed;
@@ -1174,7 +1249,8 @@ export function parseImportedJson(text: string): { state?: AppState; error?: str
     if (!validated) {
       return { error: 'This JSON file does not contain valid RADAA HQ workspace data.' };
     }
-    return { state: validated };
+    const mediaEntries = isObject(parsed) ? parsed.mediaBlobs : undefined;
+    return { state: validated, mediaEntries };
   } catch {
     return { error: 'Could not parse JSON file. Please select a valid backup exported from RADAA HQ.' };
   }

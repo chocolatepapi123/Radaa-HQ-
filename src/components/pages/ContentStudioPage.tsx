@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CheckSquare, Download, Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, Camera, CheckSquare, Download, Edit3, ImagePlus, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { deleteMediaRecord, formatFileSize, isImageMime, saveMediaFile, useMediaUrl, useMediaVaultList, type StoredMediaRecord } from '../../store/mediaVault';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { ChannelPlan, ContentApprovalStatus, ContentCategory, ContentItem, ContentShow, ContentStatus, Platform, PriorityLevel } from '../../types/growth';
+import type { AttachmentRef, ChannelPlan, ContentApprovalStatus, ContentCategory, ContentItem, ContentShow, ContentStatus, Platform, PriorityLevel } from '../../types/growth';
 import { formatShortDate } from '../../utils/dates';
 import { downloadCsv } from '../../utils/exportCsv';
+import { AttachmentField, AttachmentLightboxModal, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -45,6 +47,7 @@ const emptyForm = {
   visualNotes: '',
   callToAction: '',
   assetRef: '',
+  attachments: [] as AttachmentRef[],
   plannedDate: '',
   publishedDate: '',
   campaignId: '',
@@ -71,7 +74,7 @@ export function ContentStudioPage() {
     clearQuickCreate,
   } = useGrowth();
 
-  const [studioTab, setStudioTab] = useState<'ideas' | 'channels'>('ideas');
+  const [studioTab, setStudioTab] = useState<'ideas' | 'channels' | 'media'>('ideas');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | ContentStatus>('All');
   const [showFilter, setShowFilter] = useState<'All' | ContentShow>('All');
@@ -85,6 +88,13 @@ export function ContentStudioPage() {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ContentItem | null>(null);
+  const [mediaSearch, setMediaSearch] = useState('');
+  const [mediaUploading, setMediaUploading] = useState(false);
+  const [vaultPreview, setVaultPreview] = useState<AttachmentRef | null>(null);
+  const [vaultDeleteTarget, setVaultDeleteTarget] = useState<StoredMediaRecord | null>(null);
+  const vaultFileRef = useRef<HTMLInputElement | null>(null);
+  const vaultCameraRef = useRef<HTMLInputElement | null>(null);
+  const { records: mediaRecords, stats: mediaStats } = useMediaVaultList();
 
   // Channel plan editor
   const [editingPlan, setEditingPlan] = useState<ChannelPlan | null>(null);
@@ -166,6 +176,7 @@ export function ContentStudioPage() {
       visualNotes: item.visualNotes || '',
       callToAction: item.callToAction,
       assetRef: item.assetRef,
+      attachments: item.attachments ?? [],
       plannedDate: item.plannedDate,
       publishedDate: item.publishedDate,
       campaignId: item.campaignId,
@@ -208,6 +219,7 @@ export function ContentStudioPage() {
       visualNotes: form.visualNotes.trim(),
       callToAction: form.callToAction.trim(),
       assetRef: form.assetRef.trim(),
+      attachments: form.attachments.length > 0 ? form.attachments : undefined,
       plannedDate: form.plannedDate,
       publishedDate: form.status === 'Published' ? form.publishedDate || new Date().toISOString().slice(0, 10) : form.publishedDate,
       campaignId: form.campaignId,
@@ -283,29 +295,73 @@ export function ContentStudioPage() {
         }
       />
 
-      {/* Primary Switcher: Ideas & Shows | Channel Plans */}
-      <div className="inline-flex items-center gap-1 p-1 bg-[#E9ECF1] rounded-xl">
-        <button
-          type="button"
-          onClick={() => setStudioTab('ideas')}
-          className={`min-h-[36px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            studioTab === 'ideas' ? 'bg-white text-[#111318] shadow-sm' : 'text-[#3F444D] hover:text-[#0C0D0F]'
-          }`}
-        >
-          Ideas &amp; Shows ({state.content.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setStudioTab('channels')}
-          className={`min-h-[36px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            studioTab === 'channels' ? 'bg-white text-[#111318] shadow-sm' : 'text-[#3F444D] hover:text-[#0C0D0F]'
-          }`}
-        >
-          Channel Plans ({channelPlans.length})
-        </button>
+      {/* Primary Switcher: Ideas & Shows | Channel Plans | Media Vault */}
+      <div className="overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div className="inline-flex items-center gap-1 p-1 bg-[#E9ECF1] rounded-xl min-w-max">
+          <button
+            type="button"
+            onClick={() => setStudioTab('ideas')}
+            className={`min-h-[36px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              studioTab === 'ideas' ? 'bg-white text-[#111318] shadow-sm' : 'text-[#3F444D] hover:text-[#0C0D0F]'
+            }`}
+          >
+            Ideas &amp; Shows ({state.content.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioTab('channels')}
+            className={`min-h-[36px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              studioTab === 'channels' ? 'bg-white text-[#111318] shadow-sm' : 'text-[#3F444D] hover:text-[#0C0D0F]'
+            }`}
+          >
+            Channel Plans ({channelPlans.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioTab('media')}
+            className={`min-h-[36px] px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              studioTab === 'media' ? 'bg-white text-[#111318] shadow-sm' : 'text-[#3F444D] hover:text-[#0C0D0F]'
+            }`}
+          >
+            Media Vault ({mediaStats.count})
+          </button>
+        </div>
       </div>
 
-      {studioTab === 'channels' ? (
+      {studioTab === 'media' ? (
+        <MediaVaultPanel
+          records={mediaRecords}
+          totalBytes={mediaStats.totalBytes}
+          search={mediaSearch}
+          onSearchChange={setMediaSearch}
+          uploading={mediaUploading}
+          fileInputRef={vaultFileRef}
+          cameraInputRef={vaultCameraRef}
+          onUploadFiles={async (files) => {
+            setMediaUploading(true);
+            let added = 0;
+            for (const f of Array.from(files)) {
+              const res = await saveMediaFile(f, { category: 'Media Vault' });
+              if (res.ok) added += 1;
+              else if ('error' in res) showToast(res.error, 'error');
+            }
+            setMediaUploading(false);
+            if (added > 0) showToast(`Saved ${added} file${added === 1 ? '' : 's'} offline to Media Vault.`);
+          }}
+          onPreview={(rec) =>
+            setVaultPreview({
+              id: rec.id,
+              name: rec.name,
+              mimeType: rec.mimeType,
+              size: rec.size,
+              width: rec.width,
+              height: rec.height,
+              createdAt: rec.createdAt,
+            })
+          }
+          onRequestDelete={(rec) => setVaultDeleteTarget(rec)}
+        />
+      ) : studioTab === 'channels' ? (
         <section className="space-y-3">
           <p className="text-xs text-[#6A707C]">
             Manual organic distribution plans across Radaa&apos;s 7 active and planned channels. No auto-posting APIs are connected — track setup and weekly execution directly here.
@@ -491,6 +547,7 @@ export function ContentStudioPage() {
                         {item.productDestination ? `Dest: ${item.productDestination}` : item.supportingLine}
                       </p>
                     )}
+                    <AttachmentStrip attachments={item.attachments} maxVisible={3} />
 
                 <div className="mt-auto pt-3 border-t border-[#ECEEF2] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -632,6 +689,12 @@ export function ContentStudioPage() {
             <div><FieldLabel htmlFor="c-asset">Asset reference</FieldLabel><input id="c-asset" value={form.assetRef} onChange={(e) => setForm({ ...form, assetRef: e.target.value })} className={inputClass} /></div>
             <div><FieldLabel htmlFor="c-pub">Published date</FieldLabel><input id="c-pub" type="date" value={form.publishedDate} onChange={(e) => setForm({ ...form, publishedDate: e.target.value })} className={inputClass} /></div>
           </div>
+          <AttachmentField
+            label="Creative assets, cover images & scripts"
+            value={form.attachments}
+            onChange={(attachments) => setForm({ ...form, attachments })}
+            category="Content Studio"
+          />
           <div className="pt-3 border-t border-[#ECEEF2]">
             <div className="text-xs font-semibold text-[#0C0D0F] mb-2">Post performance (entered manually)</div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -647,6 +710,180 @@ export function ContentStudioPage() {
       </Modal>
 
       <ConfirmDialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} onConfirm={() => { if (deleteTarget) deleteContent(deleteTarget.id); setDeleteTarget(null); }} title="Delete content idea?" description={`"${deleteTarget?.title ?? ''}" will be removed from Content Studio and Calendar.`} />
+
+      <AttachmentLightboxModal attachment={vaultPreview} onClose={() => setVaultPreview(null)} />
+      <ConfirmDialog
+        open={Boolean(vaultDeleteTarget)}
+        onClose={() => setVaultDeleteTarget(null)}
+        onConfirm={() => {
+          if (vaultDeleteTarget) {
+            void deleteMediaRecord(vaultDeleteTarget.id).then(() => showToast('File deleted from offline Media Vault.'));
+          }
+          setVaultDeleteTarget(null);
+        }}
+        title="Delete file from Media Vault?"
+        description={`"${vaultDeleteTarget?.name ?? ''}" will be permanently removed from this device.`}
+      />
     </div>
+  );
+}
+
+function MediaVaultPanel({
+  records,
+  totalBytes,
+  search,
+  onSearchChange,
+  uploading,
+  fileInputRef,
+  cameraInputRef,
+  onUploadFiles,
+  onPreview,
+  onRequestDelete,
+}: {
+  records: StoredMediaRecord[];
+  totalBytes: number;
+  search: string;
+  onSearchChange: (val: string) => void;
+  uploading: boolean;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+  cameraInputRef: React.RefObject<HTMLInputElement | null>;
+  onUploadFiles: (files: FileList) => Promise<void>;
+  onPreview: (rec: StoredMediaRecord) => void;
+  onRequestDelete: (rec: StoredMediaRecord) => void;
+}) {
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((r) => `${r.name} ${r.mimeType} ${r.category ?? ''}`.toLowerCase().includes(q));
+  }, [records, search]);
+
+  return (
+    <section className="space-y-4">
+      <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-[#111318]">Offline Media &amp; Asset Vault</h2>
+          <p className="text-xs text-[#6A707C] mt-0.5">
+            {records.length} file{records.length === 1 ? '' : 's'} ({formatFileSize(totalBytes)}) saved locally on this device for 100% offline access.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,application/pdf,.doc,.docx,.txt,.md,.csv,.mp4,.mp3,.m4a,.zip,.json"
+            onChange={(e) => {
+              if (e.target.files?.length) void onUploadFiles(e.target.files);
+              e.target.value = '';
+            }}
+            className="hidden"
+          />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(e) => {
+              if (e.target.files?.length) void onUploadFiles(e.target.files);
+              e.target.value = '';
+            }}
+            className="hidden"
+          />
+          <SecondaryButton onClick={() => cameraInputRef.current?.click()} disabled={uploading}>
+            <Camera className="w-4 h-4" />
+            Take photo
+          </SecondaryButton>
+          <PrimaryButton onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+            {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
+            Upload files
+          </PrimaryButton>
+        </div>
+      </div>
+
+      <div className="relative">
+        <Search className="w-4 h-4 text-[#626975] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          placeholder="Search offline images, flyers, receipts, documents..."
+          className={`${inputClass} pl-9`}
+        />
+      </div>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          title="No files in Media Vault yet"
+          description="Upload flyers, graphics, screenshots, receipts, or PDFs here or attach them directly inside any Content item, Campaign, Expense, Bug, or Note."
+          action={
+            <PrimaryButton onClick={() => fileInputRef.current?.click()}>
+              <ImagePlus className="w-4 h-4" />
+              Add first image / file
+            </PrimaryButton>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+          {filtered.map((rec) => (
+            <MediaVaultTile
+              key={rec.id}
+              rec={rec}
+              onPreview={() => onPreview(rec)}
+              onDelete={() => onRequestDelete(rec)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MediaVaultTile({
+  rec,
+  onPreview,
+  onDelete,
+}: {
+  rec: StoredMediaRecord;
+  onPreview: () => void;
+  onDelete: () => void;
+}) {
+  const url = useMediaUrl(rec.id);
+  const isImg = isImageMime(rec.mimeType);
+
+  return (
+    <article className="surface-card overflow-hidden flex flex-col">
+      <button
+        type="button"
+        onClick={onPreview}
+        className="aspect-[4/3] w-full bg-[#F5F6FA] border-b border-[#ECEEF2] flex items-center justify-center overflow-hidden cursor-pointer"
+      >
+        {isImg && url ? (
+          <img src={url} alt={rec.name} className="w-full h-full object-cover" />
+        ) : (
+          <div className="p-3 text-center">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand-accent)]">
+              {rec.mimeType.split('/')[1]?.toUpperCase() || 'FILE'}
+            </div>
+            <div className="text-xs text-[#6A707C] mt-1 font-mono-num">{formatFileSize(rec.size)}</div>
+          </div>
+        )}
+      </button>
+      <div className="p-3 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-[#111318] truncate">{rec.name}</div>
+          <div className="text-[10px] text-[#6A707C] font-mono-num mt-0.5">
+            {formatFileSize(rec.size)} · {formatShortDate(rec.createdAt.slice(0, 10))}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={`Delete ${rec.name}`}
+          className="p-1.5 rounded-lg text-[#6A707C] hover:text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer shrink-0"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </article>
   );
 }

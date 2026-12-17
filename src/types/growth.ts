@@ -96,6 +96,16 @@ export type FeatureStage = 'Backlog' | 'Scoping' | 'In development' | 'Testing' 
 
 export type BugSeverity = 'Critical' | 'High' | 'Medium' | 'Low';
 
+export interface AttachmentRef {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  width?: number;
+  height?: number;
+  createdAt: string;
+}
+
 export interface BrandConfig {
   founderName: string;
   brandName: string;
@@ -226,6 +236,7 @@ export interface Project {
   objectiveId: string;
   initiativeId: string;
   milestones: ProjectMilestone[];
+  attachments?: AttachmentRef[];
   notes: string;
   archived: boolean;
   createdAt: string;
@@ -254,6 +265,7 @@ export interface ContentItem {
   visualNotes?: string;
   callToAction: string;
   assetRef: string;
+  attachments?: AttachmentRef[];
   plannedDate: string;
   publishedDate: string;
   campaignId: string;
@@ -300,6 +312,7 @@ export interface Campaign {
   performanceNotes: string;
   resultsSummary: string;
   lessonsLearned?: string;
+  attachments?: AttachmentRef[];
   createdAt: string;
   updatedAt: string;
 }
@@ -331,6 +344,7 @@ export interface TaskItem {
   objectiveId?: string;
   project: string;
   subtasks: SubTask[];
+  attachments?: AttachmentRef[];
   notes: string;
   completedAt: string;
   createdAt: string;
@@ -357,6 +371,7 @@ export interface Partnership {
   campaignId: string;
   expectedValue: string;
   outcome: string;
+  attachments?: AttachmentRef[];
   notes: string;
   history: PartnerHistoryItem[];
   createdAt: string;
@@ -425,6 +440,7 @@ export interface ProductFeature {
   priority: PriorityLevel;
   targetRelease: string;
   description: string;
+  attachments?: AttachmentRef[];
   notes: string;
   createdAt: string;
   updatedAt: string;
@@ -437,6 +453,7 @@ export interface ProductBug {
   severity: BugSeverity;
   status: 'Open' | 'Investigating' | 'Resolved';
   reportedDate: string;
+  attachments?: AttachmentRef[];
   notes: string;
 }
 
@@ -468,6 +485,7 @@ export interface RevenueStream {
   potentialMonthly: number;
   actualTotal: number;
   pricingModel: string;
+  attachments?: AttachmentRef[];
   notes: string;
   partnerId: string;
   campaignId: string;
@@ -480,6 +498,7 @@ export interface ExpenseEntry {
   category: string;
   amount: number;
   campaignId: string;
+  attachments?: AttachmentRef[];
   notes: string;
 }
 
@@ -573,6 +592,7 @@ export interface FounderNote {
   title: string;
   category: NoteCategory;
   body: string;
+  attachments?: AttachmentRef[];
   archived: boolean;
   pinned: boolean;
   createdAt: string;

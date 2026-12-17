@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Download, ExternalLink, Smartphone, WifiOff } from 'lucide-react';
-import { useOnlineStatus, usePWAInstall } from '../../hooks/usePWAInstall';
+import { CheckCircle2, Download, ExternalLink, Smartphone, WifiOff } from 'lucide-react';
+import { useOfflineCacheStatus, useOnlineStatus, usePWAInstall } from '../../hooks/usePWAInstall';
 import { Modal } from './Modal';
 import { PrimaryButton, SecondaryButton } from './Primitives';
 
@@ -10,6 +10,7 @@ interface PWAInstallButtonProps {
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'compact' }) => {
   const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
+  const offlineCacheStatus = useOfflineCacheStatus();
   const [showGuide, setShowGuide] = useState(false);
 
   if (isInstalled && variant !== 'card') {
@@ -42,17 +43,25 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
                 </p>
               </div>
             </div>
-            <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
-                isInstalled
-                  ? 'bg-[#ECFDF5] text-[#059669]'
-                  : isInstallable
-                    ? 'bg-[#FFF3EC] text-[#E85000]'
-                    : 'bg-[#F3F4F6] text-[#3F444D]'
-              }`}
-            >
-              {isInstalled ? 'Installed' : isInstallable ? 'Ready to install' : 'Browser ready'}
-            </span>
+            <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+              {offlineCacheStatus === 'active' && (
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#ECFDF5] text-[#059669] inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Offline ready
+                </span>
+              )}
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
+                  isInstalled
+                    ? 'bg-[#ECFDF5] text-[#059669]'
+                    : isInstallable
+                      ? 'bg-[#FFF3EC] text-[#E85000]'
+                      : 'bg-[#F3F4F6] text-[#3F444D]'
+                }`}
+              >
+                {isInstalled ? 'Installed' : isInstallable ? 'Ready to install' : 'Browser ready'}
+              </span>
+            </div>
           </div>
 
           {!isInstalled && (

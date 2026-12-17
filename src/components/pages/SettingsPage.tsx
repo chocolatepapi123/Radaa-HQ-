@@ -6,12 +6,16 @@ import {
   Download,
   Eye,
   EyeOff,
+  HardDrive,
+  Image as ImageIcon,
   RotateCcw,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { DEFAULT_DASHBOARD_ORDER } from '../../data/seedData';
-import { exportStateAsJson } from '../../store/storage';
+import { useOfflineCacheStatus } from '../../hooks/usePWAInstall';
+import { formatFileSize, useMediaVaultList } from '../../store/mediaVault';
+import { exportFullBackupWithMedia, exportStateAsJson } from '../../store/storage';
 import { useGrowth } from '../../store/useGrowthStore';
 import { deriveThemeFromHex, extractColorsFromImageDataUrl } from '../../utils/colorExtract';
 import { downloadCsv } from '../../utils/exportCsv';
@@ -50,16 +54,21 @@ const PRESET_ACCENTS = [
 
 export function SettingsPage() {
   const { state, storageStatus, updateBrand, importBackupJson, resetToStarterData, showToast } = useGrowth();
+  const { records: mediaRecords, stats: mediaStats } = useMediaVaultList();
+  const offlineCacheStatus = useOfflineCacheStatus();
 
   const [founderName, setFounderName] = useState(state.brand.founderName);
   const [brandName, setBrandName] = useState(state.brand.brandName);
   const [tagline, setTagline] = useState(state.brand.tagline);
   const [customColor, setCustomColor] = useState(state.brand.accentColor);
   const [importError, setImportError] = useState('');
+  const [exportingFull, setExportingFull] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const totalMediaBytes = mediaStats.totalBytes;
 
   useEffect(() => {
     setFounderName(state.brand.founderName);
@@ -169,7 +178,23 @@ export function SettingsPage() {
 
   const handleExportJson = () => {
     exportStateAsJson(state);
-    showToast('JSON backup downloaded.');
+    showToast('Workspace JSON backup downloaded.');
+  };
+
+  const handleExportFullMediaJson = async () => {
+    setExportingFull(true);
+    try {
+      await exportFullBackupWithMedia(state);
+      showToast(
+        mediaRecords.length > 0
+          ? `Full offline backup with ${mediaRecords.length} media file(s) downloaded.`
+          : 'Full offline backup downloaded.'
+      );
+    } catch {
+      showToast('Could not bundle media files for export.', 'error');
+    } finally {
+      setExportingFull(false);
+    }
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -510,9 +535,9 @@ export function SettingsPage() {
       <section className="surface-card p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[#0C0D0F]">Full workspace backup (JSON)</h2>
+            <h2 className="text-base font-bold text-[#0C0D0F]">Offline Storage &amp; Full Backup (JSON)</h2>
             <p className="text-xs text-[#626975] mt-0.5">
-              All data is stored safely on this device. Export a JSON backup regularly to move or restore records.
+              All records and images work offline and stay saved on this device. Export a full backup with media anytime.
             </p>
           </div>
           <div className="text-xs font-mono-num text-[#626975] flex flex-wrap items-center gap-2">
@@ -522,6 +547,15 @@ export function SettingsPage() {
                 ? storageStatus.error
                 : `Saved locally (${Math.max(1, Math.round(storageStatus.bytes / 1024))} KB${storageStatus.persisted ? ' · Persistent' : ''})`}
             </span>
+            {offlineCacheStatus !== 'unsupported' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-[#111318] font-semibold">
+                  <HardDrive className="w-3.5 h-3.5 text-[var(--brand-accent)]" />
+                  {offlineCacheStatus === 'active' ? 'Offline cache active' : 'Syncing offline cache'}
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>
               v{state.schemaVersion} · Updated {new Date(state.lastUpdated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -529,7 +563,7 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-center">
           <div className="p-3 rounded-lg bg-[#F4F5F7]">
             <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">{state.projects.length}</div>
             <div className="text-[11px] text-[#626975]">Projects</div>
@@ -554,13 +588,26 @@ export function SettingsPage() {
             <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">{state.partnerships.length}</div>
             <div className="text-[11px] text-[#626975]">Partners</div>
           </div>
+          <div className="p-3 rounded-lg bg-[#FFF3EC] border border-[var(--brand-accent-border)] col-span-2 sm:col-span-1">
+            <div className="text-lg font-bold font-mono-num text-[#0C0D0F] inline-flex items-center gap-1 justify-center">
+              <ImageIcon className="w-4 h-4 text-[var(--brand-accent)]" />
+              {mediaRecords.length}
+            </div>
+            <div className="text-[11px] text-[#626975]">
+              Media ({formatFileSize(totalMediaBytes)})
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 pt-2">
-          <PrimaryButton onClick={handleExportJson}>
+          <PrimaryButton onClick={() => { void handleExportFullMediaJson(); }} disabled={exportingFull}>
             <Download className="w-4 h-4" />
-            Export JSON backup
+            {exportingFull ? 'Bundling media...' : 'Export full backup (+ media)'}
           </PrimaryButton>
+          <SecondaryButton onClick={handleExportJson}>
+            <Download className="w-4 h-4" />
+            Export data only (JSON)
+          </SecondaryButton>
           <input
             ref={importInputRef}
             type="file"

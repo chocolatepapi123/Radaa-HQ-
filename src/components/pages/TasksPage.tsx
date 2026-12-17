@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
 import type {
+  AttachmentRef,
   PriorityLevel,
   Project,
   ProjectMilestone,
@@ -32,6 +33,7 @@ import type {
 } from '../../types/growth';
 import { formatCurrencyKES, formatShortDate, getTodayISO, isDueWithinDays, isOverdue, makeId } from '../../utils/dates';
 import { downloadCsv } from '../../utils/exportCsv';
+import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -124,6 +126,7 @@ export function TasksPage() {
   const [partnerId, setPartnerId] = useState('');
   const [subtasksText, setSubtasksText] = useState('');
   const [notes, setNotes] = useState('');
+  const [attachments, setAttachments] = useState<AttachmentRef[]>([]);
 
   // Project State & Modals
   const [showArchivedProjects, setShowArchivedProjects] = useState(false);
@@ -148,6 +151,7 @@ export function TasksPage() {
   const [pPartnerIds, setPPartnerIds] = useState<string[]>([]);
   const [pMilestonesText, setPMilestonesText] = useState('');
   const [pNotes, setPNotes] = useState('');
+  const [pAttachments, setPAttachments] = useState<AttachmentRef[]>([]);
 
   const openCreateTask = (presetProject?: Project) => {
     setEditing(null);
@@ -171,6 +175,7 @@ export function TasksPage() {
     setPartnerId(targetProj?.partnerIds[0] ?? '');
     setSubtasksText('');
     setNotes('');
+    setAttachments([]);
     setModalOpen(true);
   };
 
@@ -193,6 +198,7 @@ export function TasksPage() {
     setPPartnerIds([]);
     setPMilestonesText('');
     setPNotes('');
+    setPAttachments([]);
     setProjectModalOpen(true);
   };
 
@@ -219,6 +225,7 @@ export function TasksPage() {
         .join('\n')
     );
     setPNotes(proj.notes || '');
+    setPAttachments(proj.attachments ?? []);
     setProjectModalOpen(true);
   };
 
@@ -256,6 +263,7 @@ export function TasksPage() {
     setPartnerId(task.partnerId || '');
     setSubtasksText((task.subtasks || []).map((s) => `${s.done ? '[x] ' : ''}${s.text}`).join('\n'));
     setNotes(task.notes);
+    setAttachments(task.attachments ?? []);
     setModalOpen(true);
   };
 
@@ -294,6 +302,7 @@ export function TasksPage() {
       partnerId,
       subtasks,
       notes: notes.trim(),
+      attachments: attachments.length > 0 ? attachments : undefined,
     };
     if (editing) updateTask(editing.id, payload);
     else addTask(payload);
@@ -335,6 +344,7 @@ export function TasksPage() {
       partnerIds: pPartnerIds,
       milestones,
       notes: pNotes.trim(),
+      attachments: pAttachments.length > 0 ? pAttachments : undefined,
       archived: editingProject?.archived ?? false,
     };
     if (editingProject) updateProject(editingProject.id, payload);
@@ -801,6 +811,8 @@ export function TasksPage() {
                       </div>
                     </div>
 
+                    <AttachmentStrip attachments={proj.attachments} maxVisible={3} />
+
                     <div className="flex items-center justify-between gap-2 pt-1">
                       <span className="text-[11px] text-[#6A707C]">
                         {proj.startDate ? formatShortDate(proj.startDate) : 'TBD'}
@@ -986,6 +998,8 @@ export function TasksPage() {
                               ))}
                             </div>
                           )}
+
+                          <AttachmentStrip attachments={task.attachments} maxVisible={3} />
                         </div>
                       </div>
 
@@ -1292,6 +1306,13 @@ export function TasksPage() {
                   )}
                 </div>
               )}
+
+              {selectedProject.attachments && selectedProject.attachments.length > 0 && (
+                <div className="pt-2 border-t border-[#ECEEF2] space-y-1.5">
+                  <div className="text-xs font-bold text-[#111318]">Project files &amp; images</div>
+                  <AttachmentStrip attachments={selectedProject.attachments} maxVisible={6} />
+                </div>
+              )}
             </div>
           );
         })()}
@@ -1401,6 +1422,13 @@ export function TasksPage() {
             <textarea id="p-ms" value={pMilestonesText} onChange={(e) => setPMilestonesText(e.target.value)} className={textareaClass} />
           </div>
           <div><FieldLabel htmlFor="p-notes">Notes</FieldLabel><textarea id="p-notes" value={pNotes} onChange={(e) => setPNotes(e.target.value)} className={textareaClass} /></div>
+          <AttachmentField
+            label="Project files & images"
+            helperText="Attach project briefs, event flyers, floorplans, or receipts offline."
+            value={pAttachments}
+            onChange={setPAttachments}
+            category="project"
+          />
         </form>
       </Modal>
 
@@ -1549,6 +1577,13 @@ export function TasksPage() {
             <FieldLabel htmlFor="t-notes">Notes</FieldLabel>
             <textarea id="t-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} />
           </div>
+          <AttachmentField
+            label="Task screenshots & files"
+            helperText="Save reference screenshots, receipts, or PDFs directly offline."
+            value={attachments}
+            onChange={setAttachments}
+            category="task"
+          />
         </form>
       </Modal>
 

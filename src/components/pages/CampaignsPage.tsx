@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Edit3, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { Campaign, CampaignStatus, Platform } from '../../types/growth';
+import type { AttachmentRef, Campaign, CampaignStatus, Platform } from '../../types/growth';
 import { computeSprintProgress, formatShortDate, getTodayISO } from '../../utils/dates';
+import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -50,6 +51,7 @@ export function CampaignsPage() {
   const [perfNotes, setPerfNotes] = useState('');
   const [resultsSummary, setResultsSummary] = useState('');
   const [lessonsLearned, setLessonsLearned] = useState('');
+  const [attachments, setAttachments] = useState<AttachmentRef[]>([]);
 
   const openCreate = () => {
     setEditing(null);
@@ -75,6 +77,7 @@ export function CampaignsPage() {
     setPerfNotes('');
     setResultsSummary('');
     setLessonsLearned('');
+    setAttachments([]);
     setModalOpen(true);
   };
 
@@ -110,6 +113,7 @@ export function CampaignsPage() {
     setPerfNotes(camp.performanceNotes);
     setResultsSummary(camp.resultsSummary || '');
     setLessonsLearned(camp.lessonsLearned || '');
+    setAttachments(camp.attachments ?? []);
     setModalOpen(true);
   };
 
@@ -146,6 +150,7 @@ export function CampaignsPage() {
       performanceNotes: perfNotes.trim(),
       resultsSummary: resultsSummary.trim(),
       lessonsLearned: lessonsLearned.trim(),
+      attachments: attachments.length > 0 ? attachments : undefined,
     };
     if (editing) updateCampaign(editing.id, payload);
     else addCampaign(payload);
@@ -215,6 +220,7 @@ export function CampaignsPage() {
                 </div>
 
                 <p className="text-sm text-[#3F444D] leading-relaxed line-clamp-2">{camp.objective}</p>
+                <AttachmentStrip attachments={camp.attachments} maxVisible={3} />
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-[#F8F9FA] rounded-lg p-3">
                   <div>
@@ -387,6 +393,13 @@ export function CampaignsPage() {
                   {live.performanceNotes && <div><strong className="text-[#0C0D0F]">Notes:</strong> {live.performanceNotes}</div>}
                 </div>
               )}
+
+              {live.attachments && live.attachments.length > 0 && (
+                <div className="pt-2 border-t border-[#ECEEF2]">
+                  <div className="text-xs font-bold text-[#0C0D0F] mb-1.5">Campaign media &amp; assets ({live.attachments.length})</div>
+                  <AttachmentStrip attachments={live.attachments} maxVisible={8} />
+                </div>
+              )}
             </div>
           </Modal>
         );
@@ -442,6 +455,12 @@ export function CampaignsPage() {
             <div><FieldLabel htmlFor="cp-ll">Lessons learned</FieldLabel><textarea id="cp-ll" value={lessonsLearned} onChange={(e) => setLessonsLearned(e.target.value)} className={textareaClass} /></div>
           </div>
           <div><FieldLabel htmlFor="cp-notes">Notes</FieldLabel><textarea id="cp-notes" value={perfNotes} onChange={(e) => setPerfNotes(e.target.value)} className={textareaClass} /></div>
+          <AttachmentField
+            label="Campaign flyers, decks & visuals"
+            value={attachments}
+            onChange={setAttachments}
+            category="Campaigns"
+          />
         </form>
       </Modal>
 

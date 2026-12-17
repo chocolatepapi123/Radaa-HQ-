@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Bug, Edit3, Layers, MessageSquare, Package, Plus, Trash2 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
 import type {
+  AttachmentRef,
   BugSeverity,
   FeatureStage,
   PriorityLevel,
@@ -12,6 +13,7 @@ import type {
   UserFeedback,
 } from '../../types/growth';
 import { formatShortDate, getTodayISO } from '../../utils/dates';
+import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
@@ -78,6 +80,7 @@ export function ProductPage() {
   const [fRelease, setFRelease] = useState('');
   const [fDesc, setFDesc] = useState('');
   const [fNotes, setFNotes] = useState('');
+  const [fAttachments, setFAttachments] = useState<AttachmentRef[]>([]);
 
   // Bug modal
   const [bugModal, setBugModal] = useState<{ open: boolean; editing: ProductBug | null }>({ open: false, editing: null });
@@ -85,6 +88,7 @@ export function ProductPage() {
   const [bArea, setBArea] = useState<ProductArea>('Discovery');
   const [bSev, setBSev] = useState<BugSeverity>('Medium');
   const [bNotes, setBNotes] = useState('');
+  const [bAttachments, setBAttachments] = useState<AttachmentRef[]>([]);
 
   // Feedback modal
   const [fbModal, setFbModal] = useState<{ open: boolean; editing: UserFeedback | null }>({ open: false, editing: null });
@@ -112,6 +116,7 @@ export function ProductPage() {
     setFRelease('');
     setFDesc('');
     setFNotes('');
+    setFAttachments([]);
     setFeatModal({ open: true, editing: null });
   };
 
@@ -130,6 +135,7 @@ export function ProductPage() {
     setFRelease(f.targetRelease);
     setFDesc(f.description);
     setFNotes(f.notes);
+    setFAttachments(f.attachments ?? []);
     setFeatModal({ open: true, editing: f });
   };
 
@@ -143,6 +149,7 @@ export function ProductPage() {
       priority: fPrio,
       targetRelease: fRelease,
       description: fDesc.trim(),
+      attachments: fAttachments.length > 0 ? fAttachments : undefined,
       notes: fNotes.trim(),
     };
     if (featModal.editing) updateFeature(featModal.editing.id, payload);
@@ -155,6 +162,7 @@ export function ProductPage() {
     setBArea('Discovery');
     setBSev('Medium');
     setBNotes('');
+    setBAttachments([]);
     setBugModal({ open: true, editing: null });
   };
 
@@ -163,19 +171,22 @@ export function ProductPage() {
     setBArea(bug.area);
     setBSev(bug.severity);
     setBNotes(bug.notes);
+    setBAttachments(bug.attachments ?? []);
     setBugModal({ open: true, editing: bug });
   };
 
   const saveBug = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bTitle.trim()) return;
+    const att = bAttachments.length > 0 ? bAttachments : undefined;
     if (bugModal.editing) {
-      updateBug(bugModal.editing.id, { title: bTitle.trim(), area: bArea, severity: bSev, notes: bNotes.trim() });
+      updateBug(bugModal.editing.id, { title: bTitle.trim(), area: bArea, severity: bSev, notes: bNotes.trim(), attachments: att });
     } else {
-      addBug({ title: bTitle.trim(), area: bArea, severity: bSev, status: 'Open', reportedDate: getTodayISO(), notes: bNotes.trim() });
+      addBug({ title: bTitle.trim(), area: bArea, severity: bSev, status: 'Open', reportedDate: getTodayISO(), notes: bNotes.trim(), attachments: att });
     }
     setBTitle('');
     setBNotes('');
+    setBAttachments([]);
     setBugModal({ open: false, editing: null });
   };
 
@@ -380,6 +391,7 @@ export function ProductPage() {
                   </div>
 
                   <p className="text-sm text-[#3F444D] leading-relaxed">{f.description}</p>
+                  <AttachmentStrip attachments={f.attachments} maxVisible={3} />
 
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs text-[#626975]">
@@ -498,6 +510,7 @@ export function ProductPage() {
                   </div>
                   <div className="text-sm font-bold text-[#0C0D0F] mt-0.5">{bug.title}</div>
                   {bug.notes && <p className="text-xs text-[#3F444D] mt-1">{bug.notes}</p>}
+                  <AttachmentStrip attachments={bug.attachments} maxVisible={3} />
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <select
@@ -564,6 +577,12 @@ export function ProductPage() {
           <div><FieldLabel htmlFor="f-rel">Target release date</FieldLabel><input id="f-rel" type="date" value={fRelease} onChange={(e) => setFRelease(e.target.value)} className={inputClass} /></div>
           <div><FieldLabel htmlFor="f-desc">Description</FieldLabel><textarea id="f-desc" value={fDesc} onChange={(e) => setFDesc(e.target.value)} className={textareaClass} /></div>
           <div><FieldLabel htmlFor="f-notes">Notes</FieldLabel><textarea id="f-notes" value={fNotes} onChange={(e) => setFNotes(e.target.value)} className={textareaClass} /></div>
+          <AttachmentField
+            label="UI mockups, specs & screenshots"
+            value={fAttachments}
+            onChange={setFAttachments}
+            category="Product Features"
+          />
         </form>
       </Modal>
 
@@ -575,6 +594,12 @@ export function ProductPage() {
             <div><FieldLabel htmlFor="b-sev">Severity</FieldLabel><select id="b-sev" value={bSev} onChange={(e) => setBSev(e.target.value as BugSeverity)} className={inputClass}><option value="Critical">Critical</option><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select></div>
           </div>
           <div><FieldLabel htmlFor="b-notes">Steps / notes</FieldLabel><textarea id="b-notes" value={bNotes} onChange={(e) => setBNotes(e.target.value)} className={textareaClass} /></div>
+          <AttachmentField
+            label="Bug screenshots / screen recordings"
+            value={bAttachments}
+            onChange={setBAttachments}
+            category="Product Bugs"
+          />
         </form>
       </Modal>
 
