@@ -1,0 +1,315 @@
+import { useCallback, useRef, useState } from 'react';
+import type {
+  AnalyticsApiError,
+  AnalyticsPeriod,
+  IntegrationSlotInfo,
+  SourcesStatusResponse,
+  WindsorAnalyticsPayload,
+} from '../types/analyticsIntegrations';
+
+export type GateState =
+  | 'locked'
+  | 'unlocked'
+  | 'unconfigured'
+  | 'key_missing'
+  | 'error';
+
+export const DEFAULT_INTEGRATION_SLOTS: IntegrationSlotInfo[] = [
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    provider: 'Windsor.ai',
+    connectorId: 'instagram',
+    accountName: 'radaa_app',
+    accountId: '17841435685147620',
+    category: 'social',
+    status: 'pending',
+    statusLabel: 'Unlock to verify live feed',
+    description:
+      'Read-only live metrics for @radaa_app including follower snapshots, daily reach, views, likes, comments, and shares.',
+    setupGuidance:
+      'Requires server-side WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN.',
+  },
+  {
+    id: 'tiktok_organic',
+    name: 'TikTok',
+    provider: 'Windsor.ai',
+    connectorId: 'tiktok_organic',
+    accountName: 'radaa',
+    accountId: '_000LlZ5MSgy8m6HTG471Gad0HHT8fLVE56b',
+    category: 'social',
+    status: 'pending',
+    statusLabel: 'Unlock to verify live feed',
+    description:
+      'Read-only live metrics for @radaa including total follower snapshot, video views, likes, comments, shares, and profile views.',
+    setupGuidance:
+      'Requires server-side WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN.',
+  },
+  {
+    id: 'facebook_page',
+    name: 'Facebook Page',
+    provider: 'Windsor.ai / Meta',
+    connectorId: 'facebook_organic',
+    category: 'social',
+    status: 'pending',
+    statusLabel: 'Pending',
+    description:
+      'Slot prepared for Radaa Facebook Page followers, reach, and post engagement once connected separately.',
+    setupGuidance:
+      'Connect the Facebook Page source in Windsor.ai and add its verified account ID to the server allowlist when ready.',
+  },
+  {
+    id: 'x_twitter',
+    name: 'X / Twitter',
+    provider: 'X API / Windsor.ai',
+    category: 'social',
+    status: 'pending',
+    statusLabel: 'Pending',
+    description:
+      'Slot prepared for @radaa_app X follower growth and impressions once account connection is completed separately.',
+    setupGuidance:
+      'Continue logging X followers manually until X integration is added separately.',
+  },
+  {
+    id: 'google_analytics_4',
+    name: 'Google Analytics 4',
+    provider: 'Google',
+    connectorId: 'googleanalytics4',
+    category: 'web',
+    status: 'parked',
+    statusLabel: 'Pending · Parked',
+    description:
+      'Website sessions, traffic sources, and web conversions for radaa.app.',
+    setupGuidance:
+      'Parked per founder instruction. No Google tag is installed in RADAA HQ or the consumer app.',
+  },
+  {
+    id: 'google_search_console',
+    name: 'Google Search Console',
+    provider: 'Google',
+    connectorId: 'searchconsole',
+    category: 'search',
+    status: 'parked',
+    statusLabel: 'Pending · Parked',
+    description:
+      'Organic search clicks, impressions, and discovery queries for radaa.app.',
+    setupGuidance:
+      'Parked per founder instruction. Connect after domain verification and analytics rollout.',
+  },
+  {
+    id: 'radaa_product_analytics',
+    name: 'Radaa Product Analytics',
+    provider: 'First-Party Telemetry',
+    category: 'product',
+    status: 'not_implemented',
+    statusLabel: 'Not yet implemented',
+    description:
+      'First-party in-app product events tracking signups, discovery, outings, shares, and retention.',
+    setupGuidance:
+      'Not yet connected. Requires event instrumentation in the consumer Radaa app.',
+    plannedEvents: [
+      {
+        name: 'user_signed_up',
+        category: 'Acquisition',
+        description: 'New consumer account registration completed in the Radaa app.',
+      },
+      {
+        name: 'event_viewed',
+        category: 'Discovery',
+        description: 'User opens a Nairobi event detail card.',
+      },
+      {
+        name: 'event_saved',
+        category: 'Discovery',
+        description: 'User bookmarks an event to visit or share later.',
+      },
+      {
+        name: 'spot_viewed',
+        category: 'Discovery',
+        description: 'User views a restaurant, club, cafe, or hangout spot profile.',
+      },
+      {
+        name: 'rada_created',
+        category: 'Social planning',
+        description: 'User creates a Rada plan or recommendation post.',
+      },
+      {
+        name: 'outing_created',
+        category: 'Social planning',
+        description: 'User initiates a group outing plan with friends.',
+      },
+      {
+        name: 'outing_joined',
+        category: 'Social planning',
+        description: 'Invited or discovering user joins an active outing.',
+      },
+      {
+        name: 'listing_shared',
+        category: 'Viral loop',
+        description: 'User shares an event or spot link outside Radaa.',
+      },
+      {
+        name: 'user_returned',
+        category: 'Retention',
+        description: 'Returning active session by an existing registered user.',
+      },
+    ],
+  },
+];
+
+export function useAnalyticsIntegrations() {
+  // Founder access token is stored strictly in React memory — never in localStorage or sessionStorage.
+  const tokenRef = useRef<string>('');
+  const [hasToken, setHasToken] = useState(false);
+  const [period, setPeriod] = useState<AnalyticsPeriod>('30d');
+  const [gateState, setGateState] = useState<GateState>('locked');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [payload, setPayload] = useState<WindsorAnalyticsPayload | null>(null);
+  const [sourcesStatus, setSourcesStatus] = useState<SourcesStatusResponse | null>(null);
+
+  const fetchLive = useCallback(
+    async (opts?: { tokenOverride?: string; nextPeriod?: AnalyticsPeriod }) => {
+      const token = (opts?.tokenOverride ?? tokenRef.current).trim();
+      const activePeriod = opts?.nextPeriod ?? period;
+
+      if (!token) {
+        setGateState('locked');
+        setHasToken(false);
+        setError('Enter your founder access token to unlock live analytics.');
+        return false;
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setError('You appear to be offline. Live Windsor analytics require an internet connection.');
+        return false;
+      }
+
+      setLoading(true);
+      setError(null);
+
+      try {
+        const headers: HeadersInit = {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        };
+
+        const [sourcesRes, windsorRes] = await Promise.all([
+          fetch('/api/analytics/sources', { method: 'GET', headers, cache: 'no-store' }),
+          fetch(`/api/analytics/windsor?period=${encodeURIComponent(activePeriod)}&source=all`, {
+            method: 'GET',
+            headers,
+            cache: 'no-store',
+          }),
+        ]);
+
+        const sourcesJson = (await sourcesRes.json().catch(() => null)) as
+          | SourcesStatusResponse
+          | AnalyticsApiError
+          | null;
+        const windsorJson = (await windsorRes.json().catch(() => null)) as
+          | WindsorAnalyticsPayload
+          | AnalyticsApiError
+          | null;
+
+        if (!windsorRes.ok) {
+          const apiErr = windsorJson as AnalyticsApiError | null;
+          const code = apiErr?.code;
+
+          if (code === 'ACCESS_GATE_NOT_CONFIGURED') {
+            setGateState('unconfigured');
+            setError(
+              apiErr?.error ??
+                'Server access gate missing. Configure RADAA_HQ_ACCESS_TOKEN in Vercel environment variables.'
+            );
+            return false;
+          }
+
+          if (code === 'WINDSOR_KEY_MISSING') {
+            if (sourcesRes.ok && sourcesJson && 'slots' in sourcesJson) {
+              setSourcesStatus(sourcesJson);
+            }
+            tokenRef.current = token;
+            setHasToken(true);
+            setGateState('key_missing');
+            setError(
+              apiErr?.error ??
+                'WINDSOR_API_KEY is not configured in server environment variables.'
+            );
+            return false;
+          }
+
+          if (windsorRes.status === 401 || code === 'INVALID_TOKEN' || code === 'AUTH_REQUIRED') {
+            tokenRef.current = '';
+            setHasToken(false);
+            setGateState('locked');
+            setPayload(null);
+            setError(apiErr?.error ?? 'Invalid founder access token.');
+            return false;
+          }
+
+          setGateState('error');
+          setError(apiErr?.error ?? `Live analytics request failed (HTTP ${windsorRes.status}).`);
+          return false;
+        }
+
+        if (sourcesRes.ok && sourcesJson && 'slots' in sourcesJson) {
+          setSourcesStatus(sourcesJson);
+        }
+
+        if (windsorJson && 'sources' in windsorJson) {
+          tokenRef.current = token;
+          setHasToken(true);
+          setGateState('unlocked');
+          setPayload(windsorJson);
+          return true;
+        }
+
+        setGateState('error');
+        setError('Unexpected response format from live analytics endpoint.');
+        return false;
+      } catch {
+        setGateState('error');
+        setError('Could not reach the server-side analytics endpoint.');
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [period]
+  );
+
+  const changePeriod = useCallback(
+    async (nextPeriod: AnalyticsPeriod) => {
+      setPeriod(nextPeriod);
+      if (tokenRef.current) {
+        await fetchLive({ nextPeriod });
+      }
+    },
+    [fetchLive]
+  );
+
+  const lockSession = useCallback(() => {
+    tokenRef.current = '';
+    setHasToken(false);
+    setGateState('locked');
+    setPayload(null);
+    setSourcesStatus(null);
+    setError(null);
+  }, []);
+
+  return {
+    hasToken,
+    period,
+    gateState,
+    loading,
+    error,
+    payload,
+    slots: sourcesStatus?.slots ?? DEFAULT_INTEGRATION_SLOTS,
+    windsorConfigured: sourcesStatus?.windsorConfigured ?? null,
+    accessGateConfigured: sourcesStatus?.accessGateConfigured ?? null,
+    fetchLive,
+    changePeriod,
+    lockSession,
+  };
+}

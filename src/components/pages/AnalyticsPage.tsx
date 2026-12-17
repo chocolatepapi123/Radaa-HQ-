@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Edit3, Plus, Trash2 } from 'lucide-react';
+import { Download, Edit3, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -12,10 +12,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useAnalyticsIntegrations } from '../../hooks/useAnalyticsIntegrations';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { MetricSnapshot } from '../../types/growth';
 import { formatShortDate, getTodayISO } from '../../utils/dates';
 import { downloadCsv } from '../../utils/exportCsv';
+import { ConnectionsPanel } from '../analytics/ConnectionsPanel';
+import { LiveAnalyticsOverview } from '../analytics/LiveAnalyticsSection';
+import { SourceDetailPanel } from '../analytics/SourceDetailPanel';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   FieldLabel,
@@ -26,6 +30,9 @@ import {
   SecondaryButton,
   textareaClass,
 } from '../ui/Primitives';
+
+type AnalyticsTab = 'overview' | 'sources' | 'connections';
+type DetailSource = 'instagram' | 'tiktok_organic' | 'radaa_product';
 
 export function AnalyticsPage() {
   const {
@@ -40,6 +47,11 @@ export function AnalyticsPage() {
     quickCreate,
     clearQuickCreate,
   } = useGrowth();
+
+  const live = useAnalyticsIntegrations();
+
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>('overview');
+  const [detailSource, setDetailSource] = useState<DetailSource>('instagram');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MetricSnapshot | null>(null);
@@ -215,9 +227,20 @@ export function AnalyticsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Insights & Analytics"
-        subtitle="Manually entered figures only — no fabricated data. Compare current performance against 30 Dec 2026 and 90-day targets."
+        subtitle="Read-only live social analytics via Windsor.ai alongside manually entered growth targets and snapshots (Africa/Nairobi)."
         action={
           <>
+            {live.hasToken && (
+              <SecondaryButton
+                onClick={() => {
+                  void live.fetchLive();
+                }}
+                disabled={live.loading}
+              >
+                <RefreshCw className={`w-4 h-4 ${live.loading ? 'animate-spin' : ''}`} />
+                Refresh live
+              </SecondaryButton>
+            )}
             <SecondaryButton onClick={exportCsv}><Download className="w-4 h-4" /> CSV</SecondaryButton>
             <SecondaryButton onClick={() => navigate('notes')}>Weekly Review</SecondaryButton>
             <SecondaryButton onClick={() => { setTIg(String(state.targets.instagram)); setTTt(String(state.targets.tiktok)); setTX(String(state.targets.x)); setTReg(String(state.targets.registrations)); setTargetsModalOpen(true); }}>Edit targets</SecondaryButton>
@@ -226,15 +249,117 @@ export function AnalyticsPage() {
         }
       />
 
-      {/* Immediate Target Progress */}
-      <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-[#0C0D0F]">Measured Growth vs 30 Dec 2026 Targets</h2>
-            <p className="text-xs text-[#626975] mt-0.5">Snapshot {latestMetrics.date} · Baseline 16 Dec 2026: IG 4 · TT 17 · X 0 · 11 users</p>
-          </div>
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#ECFDF5] text-[#059669]">Measured + Target</span>
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 p-1 bg-[#E9ECF1] rounded-xl overflow-x-auto max-w-full">
+          {(
+            [
+              { id: 'overview', label: 'Overview' },
+              { id: 'sources', label: 'Source Details' },
+              { id: 'connections', label: `Connections (${live.slots.length})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[36px] px-4 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === tab.id
+                  ? 'bg-white text-[#111318] shadow-sm'
+                  : 'text-[#3E434E] hover:text-[#111318]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
+
+        <div className="text-xs text-[#626975] flex flex-wrap items-center gap-2">
+          <span>{live.hasToken ? 'Live session active' : 'Live session locked'}</span>
+          <span aria-hidden="true">·</span>
+          <span>Manual &amp; live totals never merged</span>
+        </div>
+      </div>
+
+      {activeTab === 'sources' && (
+        <SourceDetailPanel
+          selectedSource={detailSource}
+          onSelectSource={setDetailSource}
+          period={live.period}
+          onChangePeriod={(p) => {
+            void live.changePeriod(p);
+          }}
+          liveSources={live.payload?.sources}
+          gateState={live.gateState}
+          hasToken={live.hasToken}
+          loading={live.loading}
+          onRefresh={() => {
+            void live.fetchLive();
+          }}
+          onRequestUnlock={() => setActiveTab('overview')}
+        />
+      )}
+
+      {activeTab === 'connections' && (
+        <ConnectionsPanel
+          slots={live.slots}
+          liveSources={live.payload?.sources}
+          gateState={live.gateState}
+          loading={live.loading}
+          hasToken={live.hasToken}
+          onRefresh={() => {
+            void live.fetchLive();
+          }}
+          onOpenSourceDetail={(target) => {
+            setDetailSource(target);
+            setActiveTab('sources');
+          }}
+        />
+      )}
+
+      {activeTab === 'overview' && (
+        <>
+          <LiveAnalyticsOverview
+            period={live.period}
+            gateState={live.gateState}
+            hasToken={live.hasToken}
+            loading={live.loading}
+            error={live.error}
+            payload={live.payload}
+            onUnlock={(token) => live.fetchLive({ tokenOverride: token })}
+            onRefresh={() => {
+              void live.fetchLive();
+            }}
+            onChangePeriod={(p) => {
+              void live.changePeriod(p);
+            }}
+            onLock={live.lockSession}
+            onOpenSourceDetail={(source) => {
+              setDetailSource(source);
+              setActiveTab('sources');
+            }}
+            onOpenConnections={() => setActiveTab('connections')}
+          />
+
+          <div className="pt-2 border-t border-[#E3E6EB] flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#0C0D0F]">Manually Entered Metrics &amp; Growth Targets</h2>
+              <p className="text-xs text-[#626975]">
+                Stored locally in RADAA HQ. Kept strictly separate from live Windsor figures to avoid double-counting.
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-[#626975]">Manually entered data</span>
+          </div>
+
+          {/* Immediate Target Progress */}
+          <section className="bg-white border border-[#E3E6EB] rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-[#0C0D0F]">Measured Growth vs 30 Dec 2026 Targets</h2>
+                <p className="text-xs text-[#626975] mt-0.5">Snapshot {latestMetrics.date} · Baseline 16 Dec 2026: IG 4 · TT 17 · X 0 · 11 users</p>
+              </div>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#ECFDF5] text-[#059669]">Manual log + Target</span>
+            </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {comparisonData.map((row) => {
             const pct = row.Target > 0 ? Math.min(100, Math.round((row.Current / row.Target) * 100)) : 0;
@@ -458,6 +583,8 @@ export function AnalyticsPage() {
           </table>
         </div>
       </section>
+        </>
+      )}
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit metric entry' : 'Log metrics entry'} maxWidth="xl" footer={<><SecondaryButton onClick={() => setModalOpen(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="an-form">Save</PrimaryButton></>}>
         <form id="an-form" onSubmit={handleSaveEntry} className="space-y-4">

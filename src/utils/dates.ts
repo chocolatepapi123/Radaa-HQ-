@@ -150,3 +150,31 @@ export function formatCurrencyKES(amount: number): string {
   return `KES ${(Number(amount) || 0).toLocaleString('en-KE')}`;
 }
 
+export function getNairobiDateRange(days: 7 | 30 | 90): { dateFrom: string; dateTo: string } {
+  const dateTo = getTodayISO();
+  const [y, m, d] = dateTo.split('-').map(Number);
+  const start = new Date(Date.UTC(y, m - 1, d - (days - 1)));
+  const dateFrom = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-${String(start.getUTCDate()).padStart(2, '0')}`;
+  return { dateFrom, dateTo };
+}
+
+export function formatNairobiDateTime(iso: string): string {
+  if (!iso) return 'Not synced yet';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return `${new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Nairobi',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date)} EAT`;
+  } catch {
+    return date.toLocaleString();
+  }
+}
+
+
