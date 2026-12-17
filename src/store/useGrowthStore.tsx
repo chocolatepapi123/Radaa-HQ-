@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createStarterState, starterDashboardBanners } from '../data/seedData';
 import { useAnalyticsIntegrations } from '../hooks/useAnalyticsIntegrations';
-import { subscribeRoutePopState } from '../hooks/useBackHandler';
+import { consumeOverlayForNavigation, subscribeRoutePopState } from '../hooks/useBackHandler';
 import type {
   ActivityEntry,
   AppState,
@@ -197,6 +197,8 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
   const initialLoad = useMemo(() => loadPersistedState(), []);
   const [state, setState] = useState<AppState>(initialLoad.state);
   const [activeSection, setActiveSection] = useState<NavSection>(() => readHashSection());
+  const activeSectionRef = useRef<NavSection>(activeSection);
+  activeSectionRef.current = activeSection;
   const [toast, setToast] = useState<ToastMessage | null>(() => {
     if (initialLoad.recoveredFromError) {
       return { id: makeId('tst'), text: 'Saved data could not be read. Starter workspace safely restored.', kind: 'info' };
@@ -323,6 +325,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribePop = subscribeRoutePopState((popState) => {
       const next = readHashSection();
+      activeSectionRef.current = next;
       setActiveSection(next);
       const nextDepth =
         popState && typeof popState === 'object' && typeof (popState as { __radaaDepth?: unknown }).__radaaDepth === 'number'
@@ -334,7 +337,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     });
 
     const onHashChange = () => {
-      setActiveSection(readHashSection());
+      const next = readHashSection();
+      activeSectionRef.current = next;
+      setActiveSection(next);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => {
@@ -344,27 +349,28 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const navigate = useCallback((section: NavSection) => {
-    setActiveSection((prev) => {
-      if (typeof window !== 'undefined') {
-        const targetHash = `#/${section}`;
-        if (prev !== section || window.location.hash !== targetHash) {
-          const nextDepth = historyDepthRef.current + 1;
-          historyDepthRef.current = nextDepth;
-          setHistoryDepth(nextDepth);
-          try {
-            window.history.pushState(
-              { __radaaSection: section, __radaaDepth: nextDepth },
-              '',
-              targetHash
-            );
-          } catch {
-            window.location.hash = targetHash;
+    if (typeof window !== 'undefined') {
+      const targetHash = `#/${section}`;
+      if (activeSectionRef.current !== section || window.location.hash !== targetHash) {
+        const nextDepth = historyDepthRef.current + 1;
+        historyDepthRef.current = nextDepth;
+        setHistoryDepth(nextDepth);
+        const replacedOverlay = consumeOverlayForNavigation();
+        const nextState = { __radaaSection: section, __radaaDepth: nextDepth };
+        try {
+          if (replacedOverlay) {
+            window.history.replaceState(nextState, '', targetHash);
+          } else {
+            window.history.pushState(nextState, '', targetHash);
           }
+        } catch {
+          window.location.hash = targetHash;
         }
-        window.scrollTo({ top: 0, behavior: 'auto' });
       }
-      return section;
-    });
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    activeSectionRef.current = section;
+    setActiveSection(section);
   }, []);
 
   const goBack = useCallback(() => {
