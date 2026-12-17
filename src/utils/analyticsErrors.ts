@@ -102,6 +102,111 @@ export function extractAnalyticsErrorCode(value: unknown): string | undefined {
   return undefined;
 }
 
+export function extractAnalyticsRequestId(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const rec = value as Record<string, unknown>;
+  if (typeof rec.requestId === 'string' && rec.requestId.trim()) {
+    return redactSensitiveText(rec.requestId.trim());
+  }
+  if (rec.error && typeof rec.error === 'object' && !Array.isArray(rec.error)) {
+    const nested = rec.error as Record<string, unknown>;
+    if (typeof nested.requestId === 'string' && nested.requestId.trim()) {
+      return redactSensitiveText(nested.requestId.trim());
+    }
+  }
+  return undefined;
+}
+
+function defaultHttpErrorMessage(status: number): string {
+  if (status === 500) return 'Live analytics server returned an internal error (HTTP 500).';
+  if (status === 502) return 'Bad gateway (HTTP 502) from analytics server or Windsor.ai.';
+  if (status === 503) return 'Live analytics service is temporarily unavailable (HTTP 503).';
+  if (status === 504) return 'Live analytics request timed out (HTTP 504).';
+  if (status === 401) return 'Invalid or missing founder access token.';
+  return `Live analytics request failed (HTTP ${status}).`;
+}
+
+function summarizeNonJsonResponse(rawText: string, status: number): string {
+  const base = defaultHttpErrorMessage(status);
+  const trimmed = rawText.trim();
+  if (!trimmed) return base;
+  if (/^\s*(?:<!doctype|<html)/i.test(trimmed)) {
+    return `${base} Server returned an HTML page instead of JSON.`;
+  }
+  const cleanSnippet = redactSensitiveText(trimmed.replace(/\s+/g, ' ')).slice(0, 140);
+  return cleanSnippet ? `${base} (${cleanSnippet})` : base;
+}
+
+export interface ParsedAnalyticsResponse {
+  isJson: boolean;
+  json: unknown;
+  code?: string;
+  requestId?: string;
+  errorMessage: string | null;
+}
+
+export function parseAnalyticsResponseBody(
+  rawText: string,
+  status: number
+): ParsedAnalyticsResponse {
+  const trimmed = typeof rawText === 'string' ? rawText.trim() : '';
+
+  if (!trimmed) {
+    return {
+      isJson: false,
+      json: null,
+      errorMessage: status >= 400 ? defaultHttpErrorMessage(status) : 'Empty response from analytics server.',
+    };
+  }
+
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return {
+      isJson: false,
+      json: null,
+      errorMessage:
+        status >= 400
+          ? summarizeNonJsonResponse(trimmed, status)
+          : summarizeNonJsonResponse(trimmed, 502),
+    };
+  }
+
+  const code = extractAnalyticsErrorCode(parsed);
+  const requestId = extractAnalyticsRequestId(parsed);
+  const isFailurePayload =
+    status >= 400 ||
+    (Boolean(parsed) &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed as Record<string, unknown>).ok === false);
+
+  if (!isFailurePayload) {
+    return {
+      isJson: true,
+      json: parsed,
+      code,
+      requestId,
+      errorMessage: null,
+    };
+  }
+
+  const baseMessage = formatAnalyticsError(parsed, defaultHttpErrorMessage(status));
+  const withRef =
+    requestId && !baseMessage.includes(requestId)
+      ? `${baseMessage} (Ref: ${requestId})`
+      : baseMessage;
+
+  return {
+    isJson: true,
+    json: parsed,
+    code,
+    requestId,
+    errorMessage: withRef,
+  };
+}
+
 export function safeText(value: unknown, fallback = ''): string {
   if (typeof value === 'string') return redactSensitiveText(value);
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);

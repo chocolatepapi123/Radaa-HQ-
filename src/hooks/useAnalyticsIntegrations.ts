@@ -6,10 +6,11 @@ import type {
   WindsorAnalyticsPayload,
 } from '../types/analyticsIntegrations';
 import {
-  extractAnalyticsErrorCode,
+  DEFAULT_ANALYTICS_ERROR,
   formatAnalyticsError,
   normalizeSourcesStatus,
   normalizeWindsorPayload,
+  parseAnalyticsResponseBody,
 } from '../utils/analyticsErrors';
 
 export type GateState =
@@ -162,6 +163,11 @@ export const DEFAULT_INTEGRATION_SLOTS: IntegrationSlotInfo[] = [
   },
 ];
 
+async function readAnalyticsResponse(res: Response) {
+  const rawText = await res.text().catch(() => '');
+  return parseAnalyticsResponseBody(rawText, res.status);
+}
+
 export function useAnalyticsIntegrations() {
   // Founder access token is stored strictly in React memory — never in localStorage or sessionStorage.
   const tokenRef = useRef<string>('');
@@ -173,13 +179,16 @@ export function useAnalyticsIntegrations() {
   const [payload, setPayload] = useState<WindsorAnalyticsPayload | null>(null);
   const [sourcesStatus, setSourcesStatus] = useState<SourcesStatusResponse | null>(null);
 
-  const setSafeError = useCallback((rawError: unknown, fallback?: string) => {
-    if (rawError === null || rawError === undefined) {
-      setError(null);
-      return;
-    }
-    setError(formatAnalyticsError(rawError, fallback));
+  const clearError = useCallback(() => {
+    setError(null);
   }, []);
+
+  const setSafeError = useCallback(
+    (rawError: unknown, fallback = DEFAULT_ANALYTICS_ERROR) => {
+      setError(formatAnalyticsError(rawError, fallback));
+    },
+    []
+  );
 
   const fetchLive = useCallback(
     async (opts?: { tokenOverride?: string; nextPeriod?: AnalyticsPeriod }) => {
@@ -199,7 +208,7 @@ export function useAnalyticsIntegrations() {
       }
 
       setLoading(true);
-      setSafeError(null);
+      clearError();
 
       try {
         const headers: HeadersInit = {
@@ -216,33 +225,40 @@ export function useAnalyticsIntegrations() {
           }),
         ]);
 
-        const sourcesJson: unknown = await sourcesRes.json().catch(() => null);
-        const windsorJson: unknown = await windsorRes.json().catch(() => null);
+        const [parsedSources, parsedWindsor] = await Promise.all([
+          readAnalyticsResponse(sourcesRes),
+          readAnalyticsResponse(windsorRes),
+        ]);
 
-        const normalizedSources = sourcesRes.ok ? normalizeSourcesStatus(sourcesJson) : null;
+        const normalizedSources =
+          sourcesRes.ok && parsedSources.isJson
+            ? normalizeSourcesStatus(parsedSources.json)
+            : null;
+
+        if (normalizedSources) {
+          setSourcesStatus(normalizedSources);
+        }
 
         if (!windsorRes.ok) {
-          const code = extractAnalyticsErrorCode(windsorJson);
-          const fallbackMsg = `Live analytics request failed (HTTP ${windsorRes.status}).`;
+          const code = parsedWindsor.code ?? parsedSources.code;
+          const fallbackMsg =
+            parsedWindsor.errorMessage ?? `Live analytics request failed (HTTP ${windsorRes.status}).`;
 
           if (code === 'ACCESS_GATE_NOT_CONFIGURED') {
             setGateState('unconfigured');
             setSafeError(
-              windsorJson,
+              parsedWindsor.errorMessage ?? parsedWindsor.json,
               'Server access gate missing. Configure RADAA_HQ_ACCESS_TOKEN in Vercel environment variables.'
             );
             return false;
           }
 
           if (code === 'WINDSOR_KEY_MISSING') {
-            if (normalizedSources) {
-              setSourcesStatus(normalizedSources);
-            }
             tokenRef.current = token;
             setHasToken(true);
             setGateState('key_missing');
             setSafeError(
-              windsorJson,
+              parsedWindsor.errorMessage ?? parsedWindsor.json,
               'WINDSOR_API_KEY is not configured in server environment variables.'
             );
             return false;
@@ -253,30 +269,41 @@ export function useAnalyticsIntegrations() {
             setHasToken(false);
             setGateState('locked');
             setPayload(null);
-            setSafeError(windsorJson, 'Invalid founder access token.');
+            setSafeError(parsedWindsor.errorMessage ?? parsedWindsor.json, 'Invalid founder access token.');
             return false;
           }
 
           setGateState('error');
-          setSafeError(windsorJson, fallbackMsg);
+          setSafeError(parsedWindsor.errorMessage ?? parsedWindsor.json, fallbackMsg);
           return false;
         }
 
-        if (normalizedSources) {
-          setSourcesStatus(normalizedSources);
+        if (!parsedWindsor.isJson) {
+          setGateState('error');
+          setSafeError(
+            parsedWindsor.errorMessage,
+            'Unexpected non-JSON response from live analytics endpoint.'
+          );
+          return false;
         }
 
-        const normalizedPayload = normalizeWindsorPayload(windsorJson);
+        const normalizedPayload = normalizeWindsorPayload(parsedWindsor.json);
         if (normalizedPayload) {
           tokenRef.current = token;
           setHasToken(true);
           setGateState('unlocked');
           setPayload(normalizedPayload);
+          if (!sourcesRes.ok && parsedSources.errorMessage) {
+            setSafeError(parsedSources.errorMessage);
+          }
           return true;
         }
 
         setGateState('error');
-        setSafeError(windsorJson, 'Unexpected response format from live analytics endpoint.');
+        setSafeError(
+          parsedWindsor.errorMessage ?? parsedWindsor.json,
+          'Unexpected response format from live analytics endpoint.'
+        );
         return false;
       } catch (err) {
         setGateState('error');
@@ -286,7 +313,7 @@ export function useAnalyticsIntegrations() {
         setLoading(false);
       }
     },
-    [period, setSafeError]
+    [clearError, period, setSafeError]
   );
 
   const changePeriod = useCallback(
@@ -305,8 +332,8 @@ export function useAnalyticsIntegrations() {
     setGateState('locked');
     setPayload(null);
     setSourcesStatus(null);
-    setSafeError(null);
-  }, [setSafeError]);
+    clearError();
+  }, [clearError]);
 
   return {
     hasToken,

@@ -3,8 +3,9 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sourcesHandler from './api/analytics/sources';
-import windsorHandler from './api/analytics/windsor';
+import { createRequestId, logServerError, sendJson } from './api/_lib/security.js';
+import sourcesHandler from './api/analytics/sources.js';
+import windsorHandler from './api/analytics/windsor.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,16 +19,38 @@ async function createServer() {
   app.disable('x-powered-by');
 
   app.all('/api/analytics/windsor', async (req, res) => {
-    await windsorHandler(req as never, res as never);
+    const requestId = createRequestId();
+    try {
+      await windsorHandler(req as never, res as never);
+    } catch (err) {
+      logServerError('/api/analytics/windsor', requestId, err);
+      sendJson(res as never, 500, {
+        ok: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        error: 'Live analytics endpoint encountered an internal server error.',
+        requestId,
+      });
+    }
   });
 
   app.all('/api/analytics/sources', async (req, res) => {
-    await sourcesHandler(req as never, res as never);
+    const requestId = createRequestId();
+    try {
+      await sourcesHandler(req as never, res as never);
+    } catch (err) {
+      logServerError('/api/analytics/sources', requestId, err);
+      sendJson(res as never, 500, {
+        ok: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        error: 'Analytics sources endpoint encountered an internal server error.',
+        requestId,
+      });
+    }
   });
 
   app.all('/api/{*splat}', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.status(404).json({ ok: false, error: 'Analytics API route not found.' });
+    res.status(404).json({ ok: false, code: 'NOT_FOUND', error: 'Analytics API route not found.' });
   });
 
   if (!isProd) {

@@ -102,6 +102,8 @@ export interface AnalyticsApiError {
     | 'WINDSOR_KEY_MISSING'
     | 'INVALID_PARAMS'
     | 'METHOD_NOT_ALLOWED'
-    | 'UPSTREAM_ERROR';
+    | 'UPSTREAM_ERROR'
+    | 'INTERNAL_SERVER_ERROR';
   error: string;
+  requestId?: string;
 }

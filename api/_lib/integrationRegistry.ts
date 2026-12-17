@@ -1,4 +1,4 @@
-import type { IntegrationSlotInfo } from '../../src/types/analyticsIntegrations';
+import type { IntegrationSlotInfo } from '../../src/types/analyticsIntegrations.js';
 
 export const RADAA_PRODUCT_EVENTS = [
   {
