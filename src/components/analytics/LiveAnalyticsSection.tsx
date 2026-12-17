@@ -46,11 +46,13 @@ function MetricDisplayCell({
   if (locked) {
     display = 'Locked';
     subnote = 'Unlock to load';
-  } else if (metric) {
-    if (metric.status === 'value' && metric.value !== null) {
+  } else if (metric && typeof metric === 'object') {
+    const hasNumericValue = typeof metric.value === 'number' && Number.isFinite(metric.value);
+    const hasNumericDelta = typeof metric.delta === 'number' && Number.isFinite(metric.delta);
+    if (metric.status === 'value' && hasNumericValue && metric.value !== null) {
       display = metric.value.toLocaleString();
       valueClass = 'text-[#0C0D0F] text-lg font-bold';
-      if (metric.delta !== null && metric.delta !== undefined) {
+      if (hasNumericDelta && metric.delta !== null && metric.delta !== undefined) {
         subnote = `${aggregationTag ? `${aggregationTag} · ` : ''}${metric.delta >= 0 ? '+' : ''}${metric.delta.toLocaleString()} change`;
       }
     } else if (metric.status === 'zero') {
@@ -64,7 +66,7 @@ function MetricDisplayCell({
     } else {
       display = 'Unavailable';
       valueClass = 'text-[#626975] text-sm font-semibold';
-      subnote = metric.note ?? 'No value returned';
+      subnote = typeof metric.note === 'string' && metric.note ? metric.note : 'No value returned';
     }
   }
 
@@ -94,6 +96,11 @@ function PlatformLiveCard({
   onInspect: () => void;
   fields: ReadonlyArray<{ key: string; label: string; tag: string }>;
 }) {
+  const hasValidMetrics =
+    Boolean(report?.metrics) &&
+    typeof report?.metrics === 'object' &&
+    !Array.isArray(report?.metrics);
+
   const statusInfo = locked
     ? { label: 'Locked', tone: 'neutral' as const }
     : !report
@@ -134,7 +141,7 @@ function PlatformLiveCard({
             <MetricDisplayCell
               key={f.key}
               label={f.label}
-              metric={report?.metrics[f.key]}
+              metric={hasValidMetrics ? report?.metrics?.[f.key] : undefined}
               locked={locked}
               aggregationTag={f.tag}
             />
@@ -144,7 +151,7 @@ function PlatformLiveCard({
 
       <div className="pt-3 border-t border-[#ECEEF2] flex items-center justify-between gap-2 text-xs">
         <span className="text-[#626975] font-mono-num truncate">
-          {report ? `Synced ${formatNairobiDateTime(report.fetchedAt)}` : 'Source not synced in this session'}
+          {report ? `Synced ${formatNairobiDateTime(typeof report.fetchedAt === 'string' ? report.fetchedAt : '')}` : 'Source not synced in this session'}
         </span>
         <button
           type="button"
@@ -203,13 +210,16 @@ export function LiveAnalyticsOverview({
   };
 
   const chartReport = payload?.sources?.[chartSource];
-  const chartRows = (chartReport?.timeseries ?? []).map((pt) => ({
-    dateLabel: formatShortDate(pt.date),
-    Views: pt.views ?? null,
-    Reach: pt.reach1d ?? null,
-    ProfileViews: pt.profileViews ?? null,
-    Engagement: pt.engagement ?? null,
-  }));
+  const rawTimeseries = Array.isArray(chartReport?.timeseries) ? chartReport.timeseries : [];
+  const chartRows = rawTimeseries
+    .filter((pt): pt is NonNullable<typeof pt> => Boolean(pt && typeof pt === 'object'))
+    .map((pt) => ({
+      dateLabel: typeof pt.date === 'string' && pt.date ? formatShortDate(pt.date) : '—',
+      Views: typeof pt.views === 'number' && Number.isFinite(pt.views) ? pt.views : null,
+      Reach: typeof pt.reach1d === 'number' && Number.isFinite(pt.reach1d) ? pt.reach1d : null,
+      ProfileViews: typeof pt.profileViews === 'number' && Number.isFinite(pt.profileViews) ? pt.profileViews : null,
+      Engagement: typeof pt.engagement === 'number' && Number.isFinite(pt.engagement) ? pt.engagement : null,
+    }));
 
   return (
     <section className="space-y-4">

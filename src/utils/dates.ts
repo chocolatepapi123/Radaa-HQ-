@@ -23,7 +23,7 @@ export function getNairobiWeekdayIndex(iso: string): number {
 }
 
 export function formatShortDate(iso: string): string {
-  if (!iso) return 'No date';
+  if (typeof iso !== 'string' || !iso) return 'No date';
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
@@ -159,7 +159,7 @@ export function getNairobiDateRange(days: 7 | 30 | 90): { dateFrom: string; date
 }
 
 export function formatNairobiDateTime(iso: string): string {
-  if (!iso) return 'Not synced yet';
+  if (typeof iso !== 'string' || !iso) return 'Not synced yet';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   try {

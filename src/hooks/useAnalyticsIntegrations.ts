@@ -257,7 +257,14 @@ export function useAnalyticsIntegrations() {
           setSourcesStatus(sourcesJson);
         }
 
-        if (windsorJson && 'sources' in windsorJson) {
+        if (
+          windsorJson &&
+          typeof windsorJson === 'object' &&
+          'sources' in windsorJson &&
+          windsorJson.sources &&
+          typeof windsorJson.sources === 'object' &&
+          !Array.isArray(windsorJson.sources)
+        ) {
           tokenRef.current = token;
           setHasToken(true);
           setGateState('unlocked');

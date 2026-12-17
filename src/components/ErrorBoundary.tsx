@@ -4,13 +4,37 @@ import { STORAGE_KEY } from '../store/storage';
 
 interface State {
   hasError: boolean;
+  errorMessage: string | null;
+}
+
+function sanitizeErrorText(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._\-+/=]+/gi, 'Bearer [REDACTED]')
+    .replace(/(token|api[_-]?key|secret|password|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+    .slice(0, 300);
 }
 
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  state: State = { hasError: false };
+  state: State = { hasError: false, errorMessage: null };
 
-  static getDerivedStateFromError(): State {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): State {
+    const rawMessage =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : 'Unexpected rendering error';
+    return {
+      hasError: true,
+      errorMessage: sanitizeErrorText(rawMessage || 'Unexpected rendering error'),
+    };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+    const safeMessage = sanitizeErrorText(error?.message || 'Unknown error');
+    const safeName = error?.name || 'Error';
+    const stack = errorInfo?.componentStack ? sanitizeErrorText(errorInfo.componentStack) : '';
+    console.error('[RADAA HQ ErrorBoundary]', `${safeName}: ${safeMessage}`, stack);
   }
 
   private handleReload = () => {
@@ -35,6 +59,11 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <p className="text-sm text-[#4B5058] leading-relaxed">
               Radaa Growth HQ hit an unexpected error while rendering this screen. You can reload the page, or reset saved data back to the starter workspace.
             </p>
+            {this.state.errorMessage && (
+              <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-xs text-[#991B1B] font-mono break-words">
+                {this.state.errorMessage}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2.5">
               <button
                 type="button"

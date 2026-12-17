@@ -18,6 +18,7 @@ import { DEFAULT_INTEGRATION_SLOTS, type GateState } from '../../hooks/useAnalyt
 import type {
   AnalyticsPeriod,
   LiveConnectorId,
+  LiveDailyPoint,
   LiveMetricValue,
   LiveSourceReport,
 } from '../../types/analyticsIntegrations';
@@ -29,7 +30,7 @@ function renderMetricStateLabel(metric: LiveMetricValue): {
   badge: string;
   tone: 'positive' | 'neutral' | 'warning';
 } {
-  if (metric.status === 'value' && metric.value !== null) {
+  if (metric.status === 'value' && typeof metric.value === 'number' && Number.isFinite(metric.value)) {
     return { display: metric.value.toLocaleString(), badge: 'Live', tone: 'positive' };
   }
   if (metric.status === 'zero') {
@@ -75,19 +76,41 @@ export function SourceDetailPanel({
 
   const isSocial = selectedSource === 'instagram' || selectedSource === 'tiktok_organic';
 
-  const followerChartData = (activeReport?.timeseries ?? [])
-    .filter((pt) => pt.followersCount !== null && pt.followersCount !== undefined)
+  const timeseries: LiveDailyPoint[] = Array.isArray(activeReport?.timeseries)
+    ? activeReport.timeseries.filter(
+        (pt): pt is LiveDailyPoint => Boolean(pt && typeof pt === 'object')
+      )
+    : [];
+
+  const metricEntries: LiveMetricValue[] =
+    activeReport?.metrics &&
+    typeof activeReport.metrics === 'object' &&
+    !Array.isArray(activeReport.metrics)
+      ? Object.values(activeReport.metrics).filter(
+          (m): m is LiveMetricValue =>
+            Boolean(m && typeof m === 'object' && typeof m.key === 'string')
+        )
+      : [];
+
+  const followerChartData = timeseries
+    .filter(
+      (pt) => typeof pt.followersCount === 'number' && Number.isFinite(pt.followersCount)
+    )
     .map((pt) => ({
-      dateLabel: formatShortDate(pt.date),
-      Followers: pt.followersCount,
+      dateLabel: typeof pt.date === 'string' && pt.date ? formatShortDate(pt.date) : '—',
+      Followers: pt.followersCount as number,
     }));
 
-  const activityChartData = (activeReport?.timeseries ?? []).map((pt) => ({
-    dateLabel: formatShortDate(pt.date),
-    Views: pt.views ?? null,
-    Reach: pt.reach1d ?? null,
-    ProfileViews: pt.profileViews ?? null,
-    Engagement: pt.engagement ?? null,
+  const activityChartData = timeseries.map((pt) => ({
+    dateLabel: typeof pt.date === 'string' && pt.date ? formatShortDate(pt.date) : '—',
+    Views: typeof pt.views === 'number' && Number.isFinite(pt.views) ? pt.views : null,
+    Reach: typeof pt.reach1d === 'number' && Number.isFinite(pt.reach1d) ? pt.reach1d : null,
+    ProfileViews:
+      typeof pt.profileViews === 'number' && Number.isFinite(pt.profileViews)
+        ? pt.profileViews
+        : null,
+    Engagement:
+      typeof pt.engagement === 'number' && Number.isFinite(pt.engagement) ? pt.engagement : null,
   }));
 
   return (
@@ -178,7 +201,7 @@ export function SourceDetailPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECEEF2]">
-                {(productSlot?.plannedEvents ?? []).map((evt) => (
+                {(Array.isArray(productSlot?.plannedEvents) ? productSlot.plannedEvents : []).map((evt) => (
                   <tr key={evt.name}>
                     <td className="py-3 px-4 font-mono-num text-xs font-semibold text-[#0C0D0F] whitespace-nowrap">
                       {evt.name}
@@ -271,45 +294,52 @@ export function SourceDetailPanel({
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-              {Object.values(activeReport.metrics).map((metric) => {
-                const state = renderMetricStateLabel(metric);
-                return (
-                  <div
-                    key={metric.key}
-                    className="rounded-xl border border-[#ECEEF2] bg-[#F8F9FA] p-3.5 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#3F444D] truncate">{metric.label}</span>
-                      <StatusText label={state.badge} tone={state.tone} />
+              {metricEntries.length === 0 ? (
+                <div className="col-span-full rounded-xl border border-[#ECEEF2] bg-[#F8F9FA] p-4 text-xs text-[#626975]">
+                  No summary metric fields were returned for this source.
+                </div>
+              ) : (
+                metricEntries.map((metric) => {
+                  const state = renderMetricStateLabel(metric);
+                  const hasDelta = typeof metric.delta === 'number' && Number.isFinite(metric.delta);
+                  return (
+                    <div
+                      key={metric.key}
+                      className="rounded-xl border border-[#ECEEF2] bg-[#F8F9FA] p-3.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#3F444D] truncate">{metric.label || metric.key}</span>
+                        <StatusText label={state.badge} tone={state.tone} />
+                      </div>
+                      <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">
+                        {state.display}
+                        {hasDelta && metric.delta !== null && metric.delta !== undefined && (
+                          <span
+                            className={`ml-2 text-xs font-semibold ${
+                              metric.delta >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
+                            }`}
+                          >
+                            {metric.delta >= 0 ? `+${metric.delta.toLocaleString()}` : metric.delta.toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#626975]">
+                        {metric.aggregation === 'latest_snapshot'
+                          ? 'Snapshot (latest)'
+                          : metric.aggregation === 'derived_sum'
+                            ? 'Derived sum'
+                            : 'Period sum'}
+                        {typeof metric.note === 'string' && metric.note ? ` · ${metric.note}` : ''}
+                      </div>
                     </div>
-                    <div className="text-lg font-bold font-mono-num text-[#0C0D0F]">
-                      {state.display}
-                      {metric.delta !== null && metric.delta !== undefined && (
-                        <span
-                          className={`ml-2 text-xs font-semibold ${
-                            metric.delta >= 0 ? 'text-[#15803D]' : 'text-[#B91C1C]'
-                          }`}
-                        >
-                          {metric.delta >= 0 ? `+${metric.delta.toLocaleString()}` : metric.delta.toLocaleString()}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-[#626975]">
-                      {metric.aggregation === 'latest_snapshot'
-                        ? 'Snapshot (latest)'
-                        : metric.aggregation === 'derived_sum'
-                          ? 'Derived sum'
-                          : 'Period sum'}
-                      {metric.note ? ` · ${metric.note}` : ''}
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </section>
 
           {/* Charts */}
-          {activeReport.timeseries.length > 0 && (
+          {timeseries.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <section className="bg-white border border-[#E3E6EB] rounded-xl p-5">
                 <h3 className="text-sm font-bold text-[#0C0D0F]">Daily Activity &amp; Engagement</h3>
@@ -367,10 +397,10 @@ export function SourceDetailPanel({
           {/* Daily Breakdown Table */}
           <section className="bg-white border border-[#E3E6EB] rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#ECEEF2] flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0C0D0F]">Daily Breakdown ({activeReport.timeseries.length} day(s))</h3>
-              <span className="text-xs text-[#626975]">{activeReport.timezone}</span>
+              <h3 className="text-sm font-bold text-[#0C0D0F]">Daily Breakdown ({timeseries.length} day(s))</h3>
+              <span className="text-xs text-[#626975]">{activeReport.timezone || 'Africa/Nairobi'}</span>
             </div>
-            {activeReport.timeseries.length === 0 ? (
+            {timeseries.length === 0 ? (
               <div className="p-6 text-center text-xs text-[#626975]">
                 No daily rows returned for {activeReport.dateFrom} to {activeReport.dateTo}.
               </div>
@@ -391,12 +421,13 @@ export function SourceDetailPanel({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#ECEEF2]">
-                    {[...activeReport.timeseries].reverse().map((row) => {
+                    {[...timeseries].reverse().map((row, idx) => {
                       const fmt = (n: number | null | undefined) =>
-                        n === null || n === undefined ? 'Unavailable' : n.toLocaleString();
+                        typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString() : 'Unavailable';
+                      const rowDate = typeof row.date === 'string' && row.date ? row.date : `row-${idx}`;
                       return (
-                        <tr key={row.date} className="hover:bg-[#F8F9FA]">
-                          <td className="py-2.5 px-4 font-mono-num text-[#0C0D0F] whitespace-nowrap">{row.date}</td>
+                        <tr key={rowDate} className="hover:bg-[#F8F9FA]">
+                          <td className="py-2.5 px-4 font-mono-num text-[#0C0D0F] whitespace-nowrap">{rowDate}</td>
                           <td className="py-2.5 px-3 text-right font-mono-num text-[#0C0D0F] font-semibold">{fmt(row.followersCount)}</td>
                           <td className="py-2.5 px-3 text-right font-mono-num">{fmt(row.views)}</td>
                           <td className="py-2.5 px-3 text-right font-mono-num">

@@ -418,10 +418,20 @@ export function DashboardPage() {
       case 'analyticsPreview': {
         const igReport = analyticsLive.payload?.sources?.instagram;
         const ttReport = analyticsLive.payload?.sources?.tiktok_organic;
-        const formatLiveCell = (val?: { status: string; value: number | null }) => {
+        const igMetrics =
+          igReport?.metrics && typeof igReport.metrics === 'object' && !Array.isArray(igReport.metrics)
+            ? igReport.metrics
+            : undefined;
+        const ttMetrics =
+          ttReport?.metrics && typeof ttReport.metrics === 'object' && !Array.isArray(ttReport.metrics)
+            ? ttReport.metrics
+            : undefined;
+        const formatLiveCell = (val?: { status?: string; value?: number | null }) => {
           if (!analyticsLive.hasToken) return 'Locked';
-          if (!val) return 'Not synced';
-          if (val.status === 'value' && val.value !== null) return val.value.toLocaleString();
+          if (!val || typeof val !== 'object') return 'Not synced';
+          if (val.status === 'value' && typeof val.value === 'number' && Number.isFinite(val.value)) {
+            return val.value.toLocaleString();
+          }
           if (val.status === 'zero') return '0';
           return 'Unavailable';
         };
@@ -506,25 +516,25 @@ export function DashboardPage() {
                   <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
                     <div className="text-[10px] text-[#6A707C]">IG @radaa_app</div>
                     <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
-                      {formatLiveCell(igReport?.metrics?.followers_count)}
+                      {formatLiveCell(igMetrics?.followers_count)}
                     </div>
                   </div>
                   <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
                     <div className="text-[10px] text-[#6A707C]">IG Views ({analyticsLive.period})</div>
                     <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
-                      {formatLiveCell(igReport?.metrics?.views)}
+                      {formatLiveCell(igMetrics?.views)}
                     </div>
                   </div>
                   <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
                     <div className="text-[10px] text-[#6A707C]">TikTok @radaa</div>
                     <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
-                      {formatLiveCell(ttReport?.metrics?.total_followers_count)}
+                      {formatLiveCell(ttMetrics?.total_followers_count)}
                     </div>
                   </div>
                   <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
                     <div className="text-[10px] text-[#6A707C]">TT Video views</div>
                     <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
-                      {formatLiveCell(ttReport?.metrics?.video_views)}
+                      {formatLiveCell(ttMetrics?.video_views)}
                     </div>
                   </div>
                 </div>
