@@ -32,6 +32,7 @@ import {
 
 const WIDGET_LABELS: Record<string, string> = {
   priorities: 'Command Centre Header & Priorities',
+  analyticsPreview: 'Insights & Analytics Preview',
   metrics: 'Growth Metrics & Targets',
   operations: 'Company Departments Quick Grid',
   tasks: 'Tasks & Upcoming Deadlines',

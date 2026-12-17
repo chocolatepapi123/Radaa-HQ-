@@ -1,4 +1,44 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+
+export function ExpandableDetails({
+  label = 'Add details',
+  openLabel = 'Hide details',
+  hint,
+  defaultOpen = false,
+  children,
+}: {
+  label?: string;
+  openLabel?: string;
+  hint?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="pt-1 border-t border-[#ECEEF2]">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full min-h-[42px] px-3 rounded-lg bg-[#F5F6FA] hover:bg-[#ECEEF2] text-[#111318] flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer"
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          <span>{open ? openLabel : label}</span>
+          {hint && !open && (
+            <span className="font-normal text-[#6A707C] truncate">{hint}</span>
+          )}
+        </span>
+        {open ? (
+          <ChevronUp className="w-4 h-4 text-[#6A707C] shrink-0" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-[#6A707C] shrink-0" />
+        )}
+      </button>
+      {open && <div className="pt-3.5 space-y-3.5">{children}</div>}
+    </div>
+  );
+}
 
 export function PageHeader({
   title,

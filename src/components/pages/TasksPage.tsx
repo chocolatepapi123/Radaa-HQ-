@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Archive,
@@ -37,6 +37,7 @@ import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   PrimaryButton,
@@ -89,8 +90,6 @@ export function TasksPage() {
     toggleSubtask,
     deleteTask,
     showToast,
-    quickCreate,
-    clearQuickCreate,
   } = useGrowth();
 
   const [mode, setMode] = useState<PageMode>('tasks');
@@ -228,19 +227,6 @@ export function TasksPage() {
     setPAttachments(proj.attachments ?? []);
     setProjectModalOpen(true);
   };
-
-  useEffect(() => {
-    if (quickCreate === 'task') {
-      setMode('tasks');
-      openCreateTask();
-      clearQuickCreate();
-    } else if (quickCreate === 'project') {
-      setMode('projects');
-      openCreateProject();
-      clearQuickCreate();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quickCreate]);
 
   const openEditTask = (task: TaskItem) => {
     setEditing(task);
@@ -1336,99 +1322,106 @@ export function TasksPage() {
             <FieldLabel htmlFor="p-name" required>Project name</FieldLabel>
             <input id="p-name" value={pName} onChange={(e) => setPName(e.target.value)} className={inputClass} required />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <FieldLabel htmlFor="p-dept">Department</FieldLabel>
-              <select id="p-dept" value={pDept} onChange={(e) => setPDept(e.target.value)} className={inputClass}>
-                {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="p-st">Status</FieldLabel>
-              <select id="p-st" value={pStatus} onChange={(e) => setPStatus(e.target.value as ProjectStatus)} className={inputClass}>
-                <option value="Not started">Not started</option>
-                <option value="In progress">In progress</option>
-                <option value="Blocked">Blocked</option>
-                <option value="Completed">Completed</option>
-                <option value="Cancelled">Cancelled</option>
-                <option value="Archived">Archived</option>
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="p-prio">Priority</FieldLabel>
-              <select id="p-prio" value={pPrio} onChange={(e) => setPPrio(e.target.value as PriorityLevel)} className={inputClass}>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="p-prog">Progress %</FieldLabel>
-              <input id="p-prog" type="number" min="0" max="100" value={pProgress} onChange={(e) => setPProgress(e.target.value)} className={inputClass} />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div><FieldLabel htmlFor="p-own">Owner</FieldLabel><input id="p-own" value={pOwner} onChange={(e) => setPOwner(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="p-start">Start date</FieldLabel><input id="p-start" type="date" value={pStart} onChange={(e) => setPStart(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="p-end">End date</FieldLabel><input id="p-end" type="date" value={pEnd} onChange={(e) => setPEnd(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="p-bud">Budget (KES)</FieldLabel><input id="p-bud" type="number" min="0" value={pBudget} onChange={(e) => setPBudget(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div><FieldLabel htmlFor="p-obj">Objective</FieldLabel><input id="p-obj" value={pObj} onChange={(e) => setPObj(e.target.value)} className={inputClass} /></div>
-          <div><FieldLabel htmlFor="p-desc">Description</FieldLabel><textarea id="p-desc" value={pDesc} onChange={(e) => setPDesc(e.target.value)} className={textareaClass} /></div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <FieldLabel htmlFor="p-okrid">Linked Strategic Objective</FieldLabel>
-              <select id="p-okrid" value={pObjectiveId} onChange={(e) => setPObjectiveId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {(state.strategy.objectives ?? []).map((o) => <option key={o.id} value={o.id}>{o.objective}</option>)}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="p-iniid">Linked Initiative</FieldLabel>
-              <select id="p-iniid" value={pInitiativeId} onChange={(e) => setPInitiativeId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {state.strategy.initiatives.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-              </select>
-            </div>
-          </div>
-          {state.campaigns.length > 0 && (
-            <div>
-              <FieldLabel>Linked campaigns</FieldLabel>
-              <div className="flex flex-wrap gap-2 mt-1 max-h-24 overflow-y-auto">
-                {state.campaigns.map((c) => (
-                  <label key={c.id} className="inline-flex items-center gap-1.5 text-xs bg-[#F5F6FA] px-2.5 py-1.5 rounded-lg cursor-pointer">
-                    <input type="checkbox" checked={pCampaignIds.includes(c.id)} onChange={() => toggleId(pCampaignIds, c.id, setPCampaignIds)} className="accent-[var(--brand-accent)]" />
-                    <span>{c.name}</span>
-                  </label>
-                ))}
+          <ExpandableDetails
+            key={editingProject?.id ?? (projectModalOpen ? 'new-proj' : 'closed-proj')}
+            label="Add details"
+            hint="Department, status, dates, links & milestones"
+            defaultOpen={Boolean(editingProject)}
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <FieldLabel htmlFor="p-dept">Department</FieldLabel>
+                <select id="p-dept" value={pDept} onChange={(e) => setPDept(e.target.value)} className={inputClass}>
+                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="p-st">Status</FieldLabel>
+                <select id="p-st" value={pStatus} onChange={(e) => setPStatus(e.target.value as ProjectStatus)} className={inputClass}>
+                  <option value="Not started">Not started</option>
+                  <option value="In progress">In progress</option>
+                  <option value="Blocked">Blocked</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Cancelled">Cancelled</option>
+                  <option value="Archived">Archived</option>
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="p-prio">Priority</FieldLabel>
+                <select id="p-prio" value={pPrio} onChange={(e) => setPPrio(e.target.value as PriorityLevel)} className={inputClass}>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="p-prog">Progress %</FieldLabel>
+                <input id="p-prog" type="number" min="0" max="100" value={pProgress} onChange={(e) => setPProgress(e.target.value)} className={inputClass} />
               </div>
             </div>
-          )}
-          {state.partnerships.length > 0 && (
-            <div>
-              <FieldLabel>Linked partners</FieldLabel>
-              <div className="flex flex-wrap gap-2 mt-1 max-h-24 overflow-y-auto">
-                {state.partnerships.map((p) => (
-                  <label key={p.id} className="inline-flex items-center gap-1.5 text-xs bg-[#F5F6FA] px-2.5 py-1.5 rounded-lg cursor-pointer">
-                    <input type="checkbox" checked={pPartnerIds.includes(p.id)} onChange={() => toggleId(pPartnerIds, p.id, setPPartnerIds)} className="accent-[var(--brand-accent)]" />
-                    <span>{p.organization}</span>
-                  </label>
-                ))}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div><FieldLabel htmlFor="p-own">Owner</FieldLabel><input id="p-own" value={pOwner} onChange={(e) => setPOwner(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="p-start">Start date</FieldLabel><input id="p-start" type="date" value={pStart} onChange={(e) => setPStart(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="p-end">End date</FieldLabel><input id="p-end" type="date" value={pEnd} onChange={(e) => setPEnd(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="p-bud">Budget (KES)</FieldLabel><input id="p-bud" type="number" min="0" value={pBudget} onChange={(e) => setPBudget(e.target.value)} className={inputClass} /></div>
+            </div>
+            <div><FieldLabel htmlFor="p-obj">Objective</FieldLabel><input id="p-obj" value={pObj} onChange={(e) => setPObj(e.target.value)} className={inputClass} /></div>
+            <div><FieldLabel htmlFor="p-desc">Description</FieldLabel><textarea id="p-desc" value={pDesc} onChange={(e) => setPDesc(e.target.value)} className={textareaClass} /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <FieldLabel htmlFor="p-okrid">Linked Strategic Objective</FieldLabel>
+                <select id="p-okrid" value={pObjectiveId} onChange={(e) => setPObjectiveId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {(state.strategy.objectives ?? []).map((o) => <option key={o.id} value={o.id}>{o.objective}</option>)}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="p-iniid">Linked Initiative</FieldLabel>
+                <select id="p-iniid" value={pInitiativeId} onChange={(e) => setPInitiativeId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {state.strategy.initiatives.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </select>
               </div>
             </div>
-          )}
-          <div>
-            <FieldLabel htmlFor="p-ms">Milestones (one per line, optional "| YYYY-MM-DD", prefix [x] if done)</FieldLabel>
-            <textarea id="p-ms" value={pMilestonesText} onChange={(e) => setPMilestonesText(e.target.value)} className={textareaClass} />
-          </div>
-          <div><FieldLabel htmlFor="p-notes">Notes</FieldLabel><textarea id="p-notes" value={pNotes} onChange={(e) => setPNotes(e.target.value)} className={textareaClass} /></div>
-          <AttachmentField
-            label="Project files & images"
-            helperText="Attach project briefs, event flyers, floorplans, or receipts offline."
-            value={pAttachments}
-            onChange={setPAttachments}
-            category="project"
-          />
+            {state.campaigns.length > 0 && (
+              <div>
+                <FieldLabel>Linked campaigns</FieldLabel>
+                <div className="flex flex-wrap gap-2 mt-1 max-h-24 overflow-y-auto">
+                  {state.campaigns.map((c) => (
+                    <label key={c.id} className="inline-flex items-center gap-1.5 text-xs bg-[#F5F6FA] px-2.5 py-1.5 rounded-lg cursor-pointer">
+                      <input type="checkbox" checked={pCampaignIds.includes(c.id)} onChange={() => toggleId(pCampaignIds, c.id, setPCampaignIds)} className="accent-[var(--brand-accent)]" />
+                      <span>{c.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            {state.partnerships.length > 0 && (
+              <div>
+                <FieldLabel>Linked partners</FieldLabel>
+                <div className="flex flex-wrap gap-2 mt-1 max-h-24 overflow-y-auto">
+                  {state.partnerships.map((p) => (
+                    <label key={p.id} className="inline-flex items-center gap-1.5 text-xs bg-[#F5F6FA] px-2.5 py-1.5 rounded-lg cursor-pointer">
+                      <input type="checkbox" checked={pPartnerIds.includes(p.id)} onChange={() => toggleId(pPartnerIds, p.id, setPPartnerIds)} className="accent-[var(--brand-accent)]" />
+                      <span>{p.organization}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <FieldLabel htmlFor="p-ms">Milestones (one per line, optional "| YYYY-MM-DD", prefix [x] if done)</FieldLabel>
+              <textarea id="p-ms" value={pMilestonesText} onChange={(e) => setPMilestonesText(e.target.value)} className={textareaClass} />
+            </div>
+            <div><FieldLabel htmlFor="p-notes">Notes</FieldLabel><textarea id="p-notes" value={pNotes} onChange={(e) => setPNotes(e.target.value)} className={textareaClass} /></div>
+            <AttachmentField
+              label="Project files & images"
+              helperText="Attach project briefs, event flyers, floorplans, or receipts offline."
+              value={pAttachments}
+              onChange={setPAttachments}
+              category="project"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 
@@ -1450,140 +1443,147 @@ export function TasksPage() {
             <FieldLabel htmlFor="t-title" required>Task title</FieldLabel>
             <input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} required />
           </div>
-          <div>
-            <FieldLabel htmlFor="t-desc">Description</FieldLabel>
-            <textarea id="t-desc" value={description} onChange={(e) => setDescription(e.target.value)} className={textareaClass} placeholder="Context and exact execution details" />
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <ExpandableDetails
+            key={editing?.id ?? (modalOpen ? 'new-task' : 'closed-task')}
+            label="Add details"
+            hint="Priority, due date, project, links & checklist"
+            defaultOpen={Boolean(editing)}
+          >
             <div>
-              <FieldLabel htmlFor="t-prio">Priority</FieldLabel>
-              <select id="t-prio" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputClass}>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-              </select>
+              <FieldLabel htmlFor="t-desc">Description</FieldLabel>
+              <textarea id="t-desc" value={description} onChange={(e) => setDescription(e.target.value)} className={textareaClass} placeholder="Context and exact execution details" />
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <FieldLabel htmlFor="t-prio">Priority</FieldLabel>
+                <select id="t-prio" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputClass}>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-st">Status</FieldLabel>
+                <select id="t-st" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)} className={inputClass}>
+                  <option value="Not started">Not started</option>
+                  <option value="In progress">In progress</option>
+                  <option value="Blocked">Blocked</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-due">Due date</FieldLabel>
+                <input id="t-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-eff">Est. effort</FieldLabel>
+                <input id="t-eff" value={estimatedEffort} onChange={(e) => setEstimatedEffort(e.target.value)} className={inputClass} placeholder="e.g. 45 mins" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <FieldLabel htmlFor="t-own">Owner</FieldLabel>
+                <input id="t-own" value={owner} onChange={(e) => setOwner(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-crit">Completion criteria</FieldLabel>
+                <input id="t-crit" value={completionCriteria} onChange={(e) => setCompletionCriteria(e.target.value)} className={inputClass} placeholder="What proves it is done?" />
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-url">Link / URL</FieldLabel>
+                <input id="t-url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} className={inputClass} placeholder="https://radaa.app/..." />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <FieldLabel htmlFor="t-projid">Project</FieldLabel>
+                <select
+                  id="t-projid"
+                  value={projectId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setProjectId(nextId);
+                    const found = state.projects.find((p) => p.id === nextId);
+                    if (found) {
+                      setProject(found.name);
+                      if (found.department) setDepartment(found.department);
+                    }
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">Custom / General</option>
+                  {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-dept">Department</FieldLabel>
+                <select id="t-dept" value={department} onChange={(e) => setDepartment(e.target.value)} className={inputClass}>
+                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-camp">Campaign link</FieldLabel>
+                <select id="t-camp" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            </div>
+            {!projectId && (
+              <div>
+                <FieldLabel htmlFor="t-proj">Custom project label</FieldLabel>
+                <input id="t-proj" value={project} onChange={(e) => setProject(e.target.value)} className={inputClass} />
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <FieldLabel htmlFor="t-obj">Strategic objective</FieldLabel>
+                <select id="t-obj" value={objectiveId} onChange={(e) => setObjectiveId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {(state.strategy.objectives ?? []).map((o) => <option key={o.id} value={o.id}>{o.objective}</option>)}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-feat">Product feature</FieldLabel>
+                <select id="t-feat" value={featureId} onChange={(e) => setFeatureId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {state.productFeatures.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <FieldLabel htmlFor="t-cnt">Content item</FieldLabel>
+                <select id="t-cnt" value={contentId} onChange={(e) => setContentId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {state.content.slice(0, 40).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="t-prt">Partner</FieldLabel>
+                <select id="t-prt" value={partnerId} onChange={(e) => setPartnerId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {state.partnerships.map((p) => <option key={p.id} value={p.id}>{p.organization}</option>)}
+                </select>
+              </div>
             </div>
             <div>
-              <FieldLabel htmlFor="t-st">Status</FieldLabel>
-              <select id="t-st" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)} className={inputClass}>
-                <option value="Not started">Not started</option>
-                <option value="In progress">In progress</option>
-                <option value="Blocked">Blocked</option>
-                <option value="Completed">Completed</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
+              <FieldLabel htmlFor="t-sub">Subtasks / checklist (one per line, prefix [x] if done)</FieldLabel>
+              <textarea id="t-sub" value={subtasksText} onChange={(e) => setSubtasksText(e.target.value)} className={textareaClass} />
             </div>
             <div>
-              <FieldLabel htmlFor="t-due">Due date</FieldLabel>
-              <input id="t-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputClass} />
+              <FieldLabel htmlFor="t-notes">Notes</FieldLabel>
+              <textarea id="t-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} />
             </div>
-            <div>
-              <FieldLabel htmlFor="t-eff">Est. effort</FieldLabel>
-              <input id="t-eff" value={estimatedEffort} onChange={(e) => setEstimatedEffort(e.target.value)} className={inputClass} placeholder="e.g. 45 mins" />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <FieldLabel htmlFor="t-own">Owner</FieldLabel>
-              <input id="t-own" value={owner} onChange={(e) => setOwner(e.target.value)} className={inputClass} />
-            </div>
-            <div>
-              <FieldLabel htmlFor="t-crit">Completion criteria</FieldLabel>
-              <input id="t-crit" value={completionCriteria} onChange={(e) => setCompletionCriteria(e.target.value)} className={inputClass} placeholder="What proves it is done?" />
-            </div>
-            <div>
-              <FieldLabel htmlFor="t-url">Link / URL</FieldLabel>
-              <input id="t-url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} className={inputClass} placeholder="https://radaa.app/..." />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <FieldLabel htmlFor="t-projid">Project</FieldLabel>
-              <select
-                id="t-projid"
-                value={projectId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setProjectId(nextId);
-                  const found = state.projects.find((p) => p.id === nextId);
-                  if (found) {
-                    setProject(found.name);
-                    if (found.department) setDepartment(found.department);
-                  }
-                }}
-                className={inputClass}
-              >
-                <option value="">Custom / General</option>
-                {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="t-dept">Department</FieldLabel>
-              <select id="t-dept" value={department} onChange={(e) => setDepartment(e.target.value)} className={inputClass}>
-                {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="t-camp">Campaign link</FieldLabel>
-              <select id="t-camp" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-          </div>
-          {!projectId && (
-            <div>
-              <FieldLabel htmlFor="t-proj">Custom project label</FieldLabel>
-              <input id="t-proj" value={project} onChange={(e) => setProject(e.target.value)} className={inputClass} />
-            </div>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <FieldLabel htmlFor="t-obj">Strategic objective</FieldLabel>
-              <select id="t-obj" value={objectiveId} onChange={(e) => setObjectiveId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {(state.strategy.objectives ?? []).map((o) => <option key={o.id} value={o.id}>{o.objective}</option>)}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="t-feat">Product feature</FieldLabel>
-              <select id="t-feat" value={featureId} onChange={(e) => setFeatureId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {state.productFeatures.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <FieldLabel htmlFor="t-cnt">Content item</FieldLabel>
-              <select id="t-cnt" value={contentId} onChange={(e) => setContentId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {state.content.slice(0, 40).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="t-prt">Partner</FieldLabel>
-              <select id="t-prt" value={partnerId} onChange={(e) => setPartnerId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {state.partnerships.map((p) => <option key={p.id} value={p.id}>{p.organization}</option>)}
-              </select>
-            </div>
-          </div>
-          <div>
-            <FieldLabel htmlFor="t-sub">Subtasks / checklist (one per line, prefix [x] if done)</FieldLabel>
-            <textarea id="t-sub" value={subtasksText} onChange={(e) => setSubtasksText(e.target.value)} className={textareaClass} />
-          </div>
-          <div>
-            <FieldLabel htmlFor="t-notes">Notes</FieldLabel>
-            <textarea id="t-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} />
-          </div>
-          <AttachmentField
-            label="Task screenshots & files"
-            helperText="Save reference screenshots, receipts, or PDFs directly offline."
-            value={attachments}
-            onChange={setAttachments}
-            category="task"
-          />
+            <AttachmentField
+              label="Task screenshots & files"
+              helperText="Save reference screenshots, receipts, or PDFs directly offline."
+              value={attachments}
+              onChange={setAttachments}
+              category="task"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 

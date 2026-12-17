@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Archive, Edit3, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { AttachmentRef, Campaign, CampaignStatus, Platform } from '../../types/growth';
@@ -7,6 +7,7 @@ import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   PageHeader,
@@ -21,7 +22,7 @@ const ALL_PLATFORMS: Platform[] = ['Instagram', 'TikTok', 'Facebook', 'WhatsApp'
 const STATUSES: CampaignStatus[] = ['Planned', 'Active', 'Paused', 'Completed', 'Archived'];
 
 export function CampaignsPage() {
-  const { state, addCampaign, updateCampaign, deleteCampaign, addTask, quickCreate, clearQuickCreate, navigate } = useGrowth();
+  const { state, addCampaign, updateCampaign, deleteCampaign, addTask, navigate } = useGrowth();
 
   const [tab, setTab] = useState<'all' | 'signature' | 'archived'>('all');
   const [workspaceCamp, setWorkspaceCamp] = useState<Campaign | null>(null);
@@ -80,14 +81,6 @@ export function CampaignsPage() {
     setAttachments([]);
     setModalOpen(true);
   };
-
-  useEffect(() => {
-    if (quickCreate === 'campaign') {
-      openCreate();
-      clearQuickCreate();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quickCreate]);
 
   const openEdit = (camp: Campaign) => {
     setEditing(camp);
@@ -409,58 +402,65 @@ export function CampaignsPage() {
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit campaign' : 'Create campaign'} maxWidth="xl" footer={<><SecondaryButton onClick={() => setModalOpen(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="camp-form">Save</PrimaryButton></>}>
         <form id="camp-form" onSubmit={handleSave} className="space-y-4">
           <div><FieldLabel htmlFor="cp-n" required>Campaign name</FieldLabel><input id="cp-n" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} required /></div>
-          <label className="flex items-center gap-2 text-xs font-semibold text-[#0C0D0F] cursor-pointer">
-            <input type="checkbox" checked={isSignature} onChange={(e) => setIsSignature(e.target.checked)} className="w-4 h-4 accent-[var(--brand-accent)]" />
-            Mark as signature experience / flagship initiative
-          </label>
-          <div><FieldLabel htmlFor="cp-o">Objective</FieldLabel><textarea id="cp-o" value={objective} onChange={(e) => setObjective(e.target.value)} className={textareaClass} /></div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="cp-con">Concept / theme</FieldLabel><input id="cp-con" value={concept} onChange={(e) => setConcept(e.target.value)} className={inputClass} /></div>
+          <ExpandableDetails
+            key={editing?.id ?? (modalOpen ? 'new-camp' : 'closed-camp')}
+            label="Add details"
+            hint="Status, dates, objective, platforms & brief"
+            defaultOpen={Boolean(editing)}
+          >
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#0C0D0F] cursor-pointer">
+              <input type="checkbox" checked={isSignature} onChange={(e) => setIsSignature(e.target.checked)} className="w-4 h-4 accent-[var(--brand-accent)]" />
+              Mark as signature experience / flagship initiative
+            </label>
+            <div><FieldLabel htmlFor="cp-o">Objective</FieldLabel><textarea id="cp-o" value={objective} onChange={(e) => setObjective(e.target.value)} className={textareaClass} /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="cp-con">Concept / theme</FieldLabel><input id="cp-con" value={concept} onChange={(e) => setConcept(e.target.value)} className={inputClass} /></div>
+              <div>
+                <FieldLabel htmlFor="cp-proj">Linked project</FieldLabel>
+                <select id="cp-proj" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={inputClass}>
+                  <option value="">None</option>
+                  {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="cp-msg">Core message</FieldLabel><input id="cp-msg" value={coreMessage} onChange={(e) => setCoreMessage(e.target.value)} className={inputClass} placeholder="e.g. Your City, Your Move." /></div>
+              <div><FieldLabel htmlFor="cp-tmet">Target metrics</FieldLabel><input id="cp-tmet" value={targetMetrics} onChange={(e) => setTargetMetrics(e.target.value)} className={inputClass} placeholder="e.g. 50+ registrations · 100 IG" /></div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div><FieldLabel htmlFor="cp-s">Start</FieldLabel><input id="cp-s" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="cp-e">End</FieldLabel><input id="cp-e" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="cp-b">Budget (KES)</FieldLabel><input id="cp-b" type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="cp-st">Status</FieldLabel><select id="cp-st" value={status} onChange={(e) => setStatus(e.target.value as CampaignStatus)} className={inputClass}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
+            </div>
             <div>
-              <FieldLabel htmlFor="cp-proj">Linked project</FieldLabel>
-              <select id="cp-proj" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={inputClass}>
-                <option value="">None</option>
-                {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <FieldLabel>Platforms</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {ALL_PLATFORMS.map((p) => (
+                  <button key={p} type="button" onClick={() => setPlatforms((prev) => prev.includes(p) ? prev.filter((i) => i !== p) : [...prev, p])} className={`min-h-[36px] px-3 rounded-lg border text-xs font-semibold cursor-pointer ${platforms.includes(p) ? 'border-[var(--brand-accent)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]' : 'border-[#D4D8DF] text-[#3F444D]'}`}>{p}</button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="cp-msg">Core message</FieldLabel><input id="cp-msg" value={coreMessage} onChange={(e) => setCoreMessage(e.target.value)} className={inputClass} placeholder="e.g. Your City, Your Move." /></div>
-            <div><FieldLabel htmlFor="cp-tmet">Target metrics</FieldLabel><input id="cp-tmet" value={targetMetrics} onChange={(e) => setTargetMetrics(e.target.value)} className={inputClass} placeholder="e.g. 50+ registrations · 100 IG" /></div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div><FieldLabel htmlFor="cp-s">Start</FieldLabel><input id="cp-s" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="cp-e">End</FieldLabel><input id="cp-e" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="cp-b">Budget (KES)</FieldLabel><input id="cp-b" type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="cp-st">Status</FieldLabel><select id="cp-st" value={status} onChange={(e) => setStatus(e.target.value as CampaignStatus)} className={inputClass}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
-          </div>
-          <div>
-            <FieldLabel>Platforms</FieldLabel>
-            <div className="flex flex-wrap gap-2">
-              {ALL_PLATFORMS.map((p) => (
-                <button key={p} type="button" onClick={() => setPlatforms((prev) => prev.includes(p) ? prev.filter((i) => i !== p) : [...prev, p])} className={`min-h-[36px] px-3 rounded-lg border text-xs font-semibold cursor-pointer ${platforms.includes(p) ? 'border-[var(--brand-accent)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]' : 'border-[#D4D8DF] text-[#3F444D]'}`}>{p}</button>
-              ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="cp-mp">Marketing plan</FieldLabel><textarea id="cp-mp" value={marketingPlan} onChange={(e) => setMarketingPlan(e.target.value)} className={textareaClass} /></div>
+              <div><FieldLabel htmlFor="cp-cd">Creative direction</FieldLabel><textarea id="cp-cd" value={creativeDirection} onChange={(e) => setCreativeDirection(e.target.value)} className={textareaClass} /></div>
             </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="cp-mp">Marketing plan</FieldLabel><textarea id="cp-mp" value={marketingPlan} onChange={(e) => setMarketingPlan(e.target.value)} className={textareaClass} /></div>
-            <div><FieldLabel htmlFor="cp-cd">Creative direction</FieldLabel><textarea id="cp-cd" value={creativeDirection} onChange={(e) => setCreativeDirection(e.target.value)} className={textareaClass} /></div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="cp-del">Deliverables (one per line)</FieldLabel><textarea id="cp-del" value={deliverablesText} onChange={(e) => setDeliverablesText(e.target.value)} className={textareaClass} /></div>
-            <div><FieldLabel htmlFor="cp-g">Goals (one per line)</FieldLabel><textarea id="cp-g" value={goalsText} onChange={(e) => setGoalsText(e.target.value)} className={textareaClass} /></div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="cp-res">Results summary</FieldLabel><textarea id="cp-res" value={resultsSummary} onChange={(e) => setResultsSummary(e.target.value)} className={textareaClass} /></div>
-            <div><FieldLabel htmlFor="cp-ll">Lessons learned</FieldLabel><textarea id="cp-ll" value={lessonsLearned} onChange={(e) => setLessonsLearned(e.target.value)} className={textareaClass} /></div>
-          </div>
-          <div><FieldLabel htmlFor="cp-notes">Notes</FieldLabel><textarea id="cp-notes" value={perfNotes} onChange={(e) => setPerfNotes(e.target.value)} className={textareaClass} /></div>
-          <AttachmentField
-            label="Campaign flyers, decks & visuals"
-            value={attachments}
-            onChange={setAttachments}
-            category="Campaigns"
-          />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="cp-del">Deliverables (one per line)</FieldLabel><textarea id="cp-del" value={deliverablesText} onChange={(e) => setDeliverablesText(e.target.value)} className={textareaClass} /></div>
+              <div><FieldLabel htmlFor="cp-g">Goals (one per line)</FieldLabel><textarea id="cp-g" value={goalsText} onChange={(e) => setGoalsText(e.target.value)} className={textareaClass} /></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="cp-res">Results summary</FieldLabel><textarea id="cp-res" value={resultsSummary} onChange={(e) => setResultsSummary(e.target.value)} className={textareaClass} /></div>
+              <div><FieldLabel htmlFor="cp-ll">Lessons learned</FieldLabel><textarea id="cp-ll" value={lessonsLearned} onChange={(e) => setLessonsLearned(e.target.value)} className={textareaClass} /></div>
+            </div>
+            <div><FieldLabel htmlFor="cp-notes">Notes</FieldLabel><textarea id="cp-notes" value={perfNotes} onChange={(e) => setPerfNotes(e.target.value)} className={textareaClass} /></div>
+            <AttachmentField
+              label="Campaign flyers, decks & visuals"
+              value={attachments}
+              onChange={setAttachments}
+              category="Campaigns"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 

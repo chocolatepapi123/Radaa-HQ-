@@ -10,6 +10,8 @@ import type {
   ChannelTargets,
   ContentItem,
   ContentShow,
+  DashboardBanner,
+  DashboardBannerStatus,
   DecisionLogItem,
   ExpenseEntry,
   FounderNote,
@@ -17,6 +19,7 @@ import type {
   GrowthExperiment,
   ImportantLink,
   MetricSnapshot,
+  NavSection,
   NinetyDayTargets,
   Partnership,
   PeriodicReview,
@@ -214,16 +217,74 @@ const VALID_FEATURE_STAGES = new Set(['Backlog', 'Scoping', 'In development', 'T
 const VALID_BUG_SEV = new Set(['Critical', 'High', 'Medium', 'Low']);
 const VALID_RELEASE_STATUS = new Set(['Planned', 'In progress', 'Testing', 'Released']);
 
+const VALID_SECTIONS_SET = new Set<NavSection>([
+  'dashboard',
+  'strategy',
+  'community',
+  'content',
+  'planner',
+  'campaigns',
+  'partnerships',
+  'product',
+  'business',
+  'tasks',
+  'analytics',
+  'notes',
+  'settings',
+]);
+
+const VALID_BANNER_STATUS = new Set<DashboardBannerStatus>(['active', 'hidden', 'archived']);
+
+function sanitizeDashboardBanners(raw: unknown, fallback: DashboardBanner[]): DashboardBanner[] {
+  if (!Array.isArray(raw)) return fallback;
+  return ensureUniqueIds(
+    raw
+      .filter(isObject)
+      .map((b, idx) => {
+        const dest = asString(b.destinationSection, 'campaigns') as NavSection;
+        const statusRaw = asString(b.status, 'active') as DashboardBannerStatus;
+        const builtInKey =
+          b.builtInImageKey === 'sprint' || b.builtInImageKey === 'underground'
+            ? b.builtInImageKey
+            : undefined;
+        const imgAttId = asString(b.imageAttachmentId).trim();
+        return {
+          id: asString(b.id, `bnr_${idx + 1}`),
+          title: asString(b.title, 'Featured Card'),
+          subtitle: asString(b.subtitle),
+          meta: asString(b.meta),
+          ctaLabel: asString(b.ctaLabel, 'Open'),
+          destinationSection: VALID_SECTIONS_SET.has(dest) ? dest : 'campaigns',
+          status: VALID_BANNER_STATUS.has(statusRaw) ? statusRaw : 'active',
+          builtInImageKey: imgAttId ? undefined : builtInKey,
+          imageAttachmentId: imgAttId || undefined,
+          updatedAt: asString(b.updatedAt, new Date().toISOString()),
+        };
+      }),
+    (b) => b.title
+  );
+}
+
 function sanitizeBrand(raw: unknown, fallback: BrandConfig): BrandConfig {
   if (!isObject(raw)) return fallback;
   const accentColor = /^#[0-9A-Fa-f]{6}$/.test(asString(raw.accentColor))
     ? asString(raw.accentColor).toUpperCase()
     : fallback.accentColor;
   const order = asStringArray(raw.dashboardOrder, []);
-  const mergedOrder =
-    order.length > 0
-      ? [...order, ...DEFAULT_DASHBOARD_ORDER.filter((id) => !order.includes(id))]
-      : fallback.dashboardOrder;
+  let mergedOrder: string[] = fallback.dashboardOrder;
+  if (order.length > 0) {
+    mergedOrder = [...order];
+    if (!mergedOrder.includes('analyticsPreview')) {
+      const prioIdx = mergedOrder.indexOf('priorities');
+      if (prioIdx >= 0) {
+        mergedOrder.splice(prioIdx + 1, 0, 'analyticsPreview');
+      } else {
+        mergedOrder.unshift('analyticsPreview');
+      }
+    }
+    const missing = DEFAULT_DASHBOARD_ORDER.filter((id) => !mergedOrder.includes(id));
+    mergedOrder = [...mergedOrder, ...missing];
+  }
 
   return {
     founderName: asString(raw.founderName, fallback.founderName),
@@ -1103,6 +1164,7 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     notes: ensureUniqueIds(Array.isArray(raw.notes) ? sanitizeNotes(raw.notes) : starter.notes, (n) => n.title),
     channelPlans: sanitizeChannelPlans(raw.channelPlans, starter.channelPlans ?? []),
     founderRoutine: sanitizeFounderRoutine(raw.founderRoutine, starter.founderRoutine),
+    dashboardBanners: sanitizeDashboardBanners(raw.dashboardBanners, starter.dashboardBanners ?? []),
     activity: ensureUniqueIds(Array.isArray(raw.activity) ? sanitizeActivity(raw.activity) : starter.activity),
   };
 }
@@ -1195,6 +1257,9 @@ export function collectReferencedAttachmentIds(state: AppState): Set<string> {
   addFrom(state.revenueStreams);
   addFrom(state.expenses);
   addFrom(state.notes);
+  (state.dashboardBanners ?? []).forEach((b) => {
+    if (b.imageAttachmentId) ids.add(b.imageAttachmentId);
+  });
   return ids;
 }
 

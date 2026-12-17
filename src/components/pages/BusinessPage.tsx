@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Banknote,
   ChevronDown,
@@ -18,6 +18,7 @@ import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   PrimaryButton,
@@ -35,8 +36,6 @@ export function BusinessPage() {
     updateExpense,
     deleteExpense,
     showToast,
-    quickCreate,
-    clearQuickCreate,
   } = useGrowth();
 
   const [tab, setTab] = useState<'revenue' | 'expenses'>('revenue');
@@ -74,14 +73,6 @@ export function BusinessPage() {
     setEAttachments(exp?.attachments ?? []);
     setExpModal({ open: true, editing: exp });
   };
-
-  useEffect(() => {
-    if (quickCreate === 'expense') {
-      setTab('expenses');
-      openExpEdit(null);
-      clearQuickCreate();
-    }
-  }, [quickCreate, clearQuickCreate]);
 
   const totals = useMemo(() => {
     const potentialMonthly = state.revenueStreams.reduce((s, r) => s + r.potentialMonthly, 0);
@@ -409,26 +400,33 @@ export function BusinessPage() {
       >
         <form id="rev-form" onSubmit={saveRev} className="space-y-4">
           <div><FieldLabel htmlFor="rv-name" required>Stream name</FieldLabel><input id="rv-name" value={rName} onChange={(e) => setRName(e.target.value)} className={inputClass} required /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="rv-cat">Category</FieldLabel><input id="rv-cat" value={rCat} onChange={(e) => setRCat(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="rv-st">Stage</FieldLabel><select id="rv-st" value={rStage} onChange={(e) => setRStage(e.target.value as RevenueStream['stage'])} className={inputClass}><option value="Planned">Planned</option><option value="Testing">Testing</option><option value="Active">Active</option><option value="Future (licensed)">Future (licensed)</option></select></div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="rv-pot">Potential monthly (KES)</FieldLabel><input id="rv-pot" type="number" min="0" value={rPotential} onChange={(e) => setRPotential(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="rv-act">Actual total earned (KES)</FieldLabel><input id="rv-act" type="number" min="0" value={rActual} onChange={(e) => setRActual(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div><FieldLabel htmlFor="rv-price">Pricing model</FieldLabel><input id="rv-price" value={rPricing} onChange={(e) => setRPricing(e.target.value)} className={inputClass} /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="rv-p">Linked partner</FieldLabel><select id="rv-p" value={rPartner} onChange={(e) => setRPartner(e.target.value)} className={inputClass}><option value="">None</option>{state.partnerships.map((p) => <option key={p.id} value={p.id}>{p.organization}</option>)}</select></div>
-            <div><FieldLabel htmlFor="rv-c">Linked campaign</FieldLabel><select id="rv-c" value={rCampaign} onChange={(e) => setRCampaign(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-          </div>
-          <div><FieldLabel htmlFor="rv-notes">Notes</FieldLabel><textarea id="rv-notes" value={rNotes} onChange={(e) => setRNotes(e.target.value)} className={textareaClass} /></div>
-          <AttachmentField
-            label="Rate cards, invoices & agreements"
-            value={rAttachments}
-            onChange={setRAttachments}
-            category="Business Revenue"
-          />
+          <ExpandableDetails
+            key={revModal.editing?.id ?? (revModal.open ? 'new-rev' : 'closed-rev')}
+            label="Add details"
+            hint="Category, pricing, partner & files"
+            defaultOpen={Boolean(revModal.editing)}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="rv-cat">Category</FieldLabel><input id="rv-cat" value={rCat} onChange={(e) => setRCat(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="rv-st">Stage</FieldLabel><select id="rv-st" value={rStage} onChange={(e) => setRStage(e.target.value as RevenueStream['stage'])} className={inputClass}><option value="Planned">Planned</option><option value="Testing">Testing</option><option value="Active">Active</option><option value="Future (licensed)">Future (licensed)</option></select></div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="rv-pot">Potential monthly (KES)</FieldLabel><input id="rv-pot" type="number" min="0" value={rPotential} onChange={(e) => setRPotential(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="rv-act">Actual total earned (KES)</FieldLabel><input id="rv-act" type="number" min="0" value={rActual} onChange={(e) => setRActual(e.target.value)} className={inputClass} /></div>
+            </div>
+            <div><FieldLabel htmlFor="rv-price">Pricing model</FieldLabel><input id="rv-price" value={rPricing} onChange={(e) => setRPricing(e.target.value)} className={inputClass} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="rv-p">Linked partner</FieldLabel><select id="rv-p" value={rPartner} onChange={(e) => setRPartner(e.target.value)} className={inputClass}><option value="">None</option>{state.partnerships.map((p) => <option key={p.id} value={p.id}>{p.organization}</option>)}</select></div>
+              <div><FieldLabel htmlFor="rv-c">Linked campaign</FieldLabel><select id="rv-c" value={rCampaign} onChange={(e) => setRCampaign(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            </div>
+            <div><FieldLabel htmlFor="rv-notes">Notes</FieldLabel><textarea id="rv-notes" value={rNotes} onChange={(e) => setRNotes(e.target.value)} className={textareaClass} /></div>
+            <AttachmentField
+              label="Rate cards, invoices & agreements"
+              value={rAttachments}
+              onChange={setRAttachments}
+              category="Business Revenue"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 
@@ -445,22 +443,29 @@ export function BusinessPage() {
         }
       >
         <form id="exp-form" onSubmit={saveExpense} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="ex-date" required>Date</FieldLabel><input id="ex-date" type="date" value={eDate} onChange={(e) => setEDate(e.target.value)} className={inputClass} required /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2"><FieldLabel htmlFor="ex-label" required>Label</FieldLabel><input id="ex-label" value={eLabel} onChange={(e) => setELabel(e.target.value)} placeholder="e.g. Posters, Venue deposit" className={inputClass} required /></div>
             <div><FieldLabel htmlFor="ex-amt" required>Amount (KES)</FieldLabel><input id="ex-amt" type="number" min="0" value={eAmount} onChange={(e) => setEAmount(e.target.value)} className={inputClass} required /></div>
           </div>
-          <div><FieldLabel htmlFor="ex-label" required>Description</FieldLabel><input id="ex-label" value={eLabel} onChange={(e) => setELabel(e.target.value)} placeholder="e.g. Posters, Venue deposit" className={inputClass} required /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="ex-cat">Category</FieldLabel><input id="ex-cat" value={eCat} onChange={(e) => setECat(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="ex-camp">Campaign</FieldLabel><select id="ex-camp" value={eCampaign} onChange={(e) => setECampaign(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-          </div>
-          <div><FieldLabel htmlFor="ex-notes">Notes</FieldLabel><textarea id="ex-notes" value={eNotes} onChange={(e) => setENotes(e.target.value)} className={textareaClass} /></div>
-          <AttachmentField
-            label="Receipts & M-Pesa screenshots"
-            value={eAttachments}
-            onChange={setEAttachments}
-            category="Expenses"
-          />
+          <ExpandableDetails
+            key={expModal.editing?.id ?? (expModal.open ? 'new-exp' : 'closed-exp')}
+            label="Add details"
+            hint="Date, category, campaign & receipt"
+            defaultOpen={Boolean(expModal.editing)}
+          >
+            <div><FieldLabel htmlFor="ex-date">Date</FieldLabel><input id="ex-date" type="date" value={eDate} onChange={(e) => setEDate(e.target.value)} className={inputClass} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="ex-cat">Category</FieldLabel><input id="ex-cat" value={eCat} onChange={(e) => setECat(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="ex-camp">Campaign</FieldLabel><select id="ex-camp" value={eCampaign} onChange={(e) => setECampaign(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+            </div>
+            <div><FieldLabel htmlFor="ex-notes">Notes</FieldLabel><textarea id="ex-notes" value={eNotes} onChange={(e) => setENotes(e.target.value)} className={textareaClass} /></div>
+            <AttachmentField
+              label="Receipts & M-Pesa screenshots"
+              value={eAttachments}
+              onChange={setEAttachments}
+              category="Expenses"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 

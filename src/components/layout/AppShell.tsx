@@ -4,11 +4,14 @@ import {
   BarChart3,
   Bell,
   Briefcase,
+  Bug,
   CalendarDays,
   CheckSquare,
+  ClipboardCheck,
   Compass,
   FileText,
   FolderKanban,
+  GitCommit,
   Handshake,
   Home,
   Layers,
@@ -25,6 +28,7 @@ import { useBackHandler } from '../../hooks/useBackHandler';
 import { useGrowth, type QuickCreateTarget } from '../../store/useGrowthStore';
 import type { NavSection } from '../../types/growth';
 import { formatRelativeTimestamp } from '../../utils/dates';
+import { GlobalQuickAddModal } from '../quickadd/GlobalQuickAddModal';
 import { BrandMark } from '../ui/BrandMark';
 import { OfflineIndicator, PWAInstallButton } from '../ui/PWAComponents';
 
@@ -60,15 +64,18 @@ const QUICK_CREATE_OPTIONS: Array<{
   icon: React.ComponentType<{ className?: string }>;
   well: string;
 }> = [
+  { target: 'note', label: 'Founder Note', hint: 'Quick thought', icon: NotebookPen, well: 'bg-[#F3F4F6] text-[#374151]' },
   { target: 'content', label: 'Content Idea', hint: 'Post or reel', icon: FileText, well: 'bg-[#EFF6FF] text-[#2563EB]' },
   { target: 'task', label: 'New Task', hint: 'Action item', icon: CheckSquare, well: 'bg-[#ECFDF5] text-[#059669]' },
   { target: 'project', label: 'New Project', hint: 'Milestones & ops', icon: FolderKanban, well: 'bg-[#EEF2FF] text-[#3730A3]' },
   { target: 'campaign', label: 'Campaign', hint: 'Sprint or event', icon: Megaphone, well: 'bg-[#FEF2F2] text-[#DC2626]' },
   { target: 'partnership', label: 'Partner Lead', hint: 'CRM prospect', icon: Handshake, well: 'bg-[#FFF3EC] text-[#E85000]' },
-  { target: 'feature', label: 'Product Item', hint: 'App roadmap', icon: Layers, well: 'bg-[#F5F3FF] text-[#7C3AED]' },
+  { target: 'feature', label: 'Product Idea', hint: 'App roadmap', icon: Layers, well: 'bg-[#F5F3FF] text-[#7C3AED]' },
+  { target: 'bug', label: 'Bug Report', hint: 'Issue tracker', icon: Bug, well: 'bg-[#FEF2F2] text-[#B91C1C]' },
+  { target: 'decision', label: 'Decision', hint: 'Founder log', icon: GitCommit, well: 'bg-[#ECFEFF] text-[#0891B2]' },
+  { target: 'review', label: 'Review', hint: 'Weekly check-in', icon: ClipboardCheck, well: 'bg-[#F0FDF4] text-[#15803D]' },
   { target: 'expense', label: 'Expense', hint: 'KES ledger', icon: Receipt, well: 'bg-[#FFFBEB] text-[#D97706]' },
-  { target: 'metric', label: 'Log Metrics', hint: 'Growth numbers', icon: BarChart3, well: 'bg-[#ECFEFF] text-[#0891B2]' },
-  { target: 'note', label: 'Founder Note', hint: 'Idea or decision', icon: NotebookPen, well: 'bg-[#F3F4F6] text-[#374151]' },
+  { target: 'metric', label: 'Log Metrics', hint: 'Growth numbers', icon: BarChart3, well: 'bg-[#E8F4FD] text-[#0284C7]' },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -106,6 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeSection) ?? NAV_ITEMS[0];
   const secondarySections: NavSection[] = [
+    'analytics',
     'strategy',
     'community',
     'content',
@@ -113,7 +121,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     'partnerships',
     'product',
     'business',
-    'analytics',
     'notes',
     'settings',
   ];
@@ -262,16 +269,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-1.5 shrink-0">
             <PWAInstallButton variant="compact" />
-            <button
-              type="button"
-              onClick={() => navigate('campaigns')}
-              className="h-8 px-2.5 rounded-full bg-[#E6ECF8] text-[#111318] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <span className="w-4 h-4 rounded-full bg-[var(--brand-accent)] text-white flex items-center justify-center">
-                <Megaphone className="w-2.5 h-2.5" />
-              </span>
-              Sprint
-            </button>
+            {activeSection !== 'analytics' && (
+              <button
+                type="button"
+                onClick={() => navigate('analytics')}
+                className="h-9 px-3 rounded-full bg-[#E8F4FD] border border-[#CBE6FA] text-[#0C0D0F] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-[#0284C7]" />
+                Insights
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActivityOpen(true)}
@@ -323,7 +330,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
               {createMenuOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-72 bg-white border border-[#E6E8EE] rounded-2xl shadow-xl py-2 z-50"
+                  className="absolute right-0 mt-2 w-[380px] max-h-[75dvh] overflow-y-auto bg-white border border-[#E6E8EE] rounded-2xl shadow-xl p-2 z-50 grid grid-cols-2 gap-1"
                   role="menu"
                 >
                   {QUICK_CREATE_OPTIONS.map((opt) => {
@@ -334,14 +341,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         type="button"
                         role="menuitem"
                         onClick={() => handleQuickCreate(opt.target)}
-                        className="w-full px-3.5 py-2.5 text-left hover:bg-[#F5F6FA] flex items-center gap-3 transition-colors cursor-pointer"
+                        className="w-full px-2.5 py-2 rounded-xl text-left hover:bg-[#F5F6FA] flex items-center gap-2.5 transition-colors cursor-pointer"
                       >
                         <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${opt.well}`}>
                           <Icon className="w-4 h-4" />
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-sm font-semibold text-[#111318]">{opt.label}</span>
-                          <span className="block text-xs text-[#6A707C] truncate">{opt.hint}</span>
+                          <span className="block text-xs font-bold text-[#111318] truncate">{opt.label}</span>
+                          <span className="block text-[11px] text-[#6A707C] truncate">{opt.hint}</span>
                         </span>
                       </button>
                     );
@@ -454,9 +461,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ref={mobileCreateSheetRef}
             className="w-full bg-white rounded-t-[28px] px-5 pt-3 pb-7 pb-safe max-h-[82dvh] overflow-y-auto shadow-2xl animate-sheet-up"
           >
-            <div className="w-10 h-1 rounded-full bg-[#D1D5DB] mx-auto mb-4" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-[#111318] text-center mb-5">Quick Add</h2>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="w-10 h-1 rounded-full bg-[#D1D5DB] mx-auto mb-3" aria-hidden="true" />
+            <div className="flex items-center justify-between mb-4">
+              <div className="w-10" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-[#111318]">Quick Add</h2>
+              <button
+                type="button"
+                onClick={() => setCreateMenuOpen(false)}
+                aria-label="Close Quick Add"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-[#F5F6FA] flex items-center justify-center text-[#6A707C] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
               {QUICK_CREATE_OPTIONS.map((opt) => {
                 const Icon = opt.icon;
                 return (
@@ -464,12 +482,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={opt.target}
                     type="button"
                     onClick={() => handleQuickCreate(opt.target)}
-                    className="min-h-[96px] p-3 rounded-2xl border border-[#ECEEF2] bg-white crm-tile-shadow flex flex-col items-center justify-center gap-2 text-center active:bg-[#F5F6FA] cursor-pointer"
+                    className="min-h-[88px] p-2.5 rounded-2xl border border-[#ECEEF2] bg-white crm-tile-shadow flex flex-col items-center justify-center gap-1.5 text-center active:bg-[#F5F6FA] cursor-pointer"
                   >
-                    <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${opt.well}`}>
-                      <Icon className="w-5 h-5" />
+                    <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${opt.well}`}>
+                      <Icon className="w-[18px] h-[18px]" />
                     </span>
-                    <span className="text-xs font-bold text-[#111318] leading-tight">{opt.label}</span>
+                    <span className="text-[11px] font-bold text-[#111318] leading-tight">{opt.label}</span>
                   </button>
                 );
               })}
@@ -487,10 +505,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           }}
         >
           <div className="w-full bg-white rounded-t-[28px] px-5 pt-3 pb-7 pb-safe max-h-[86dvh] overflow-y-auto shadow-2xl animate-sheet-up">
-            <div className="w-10 h-1 rounded-full bg-[#D1D5DB] mx-auto mb-4" aria-hidden="true" />
-            <h2 className="text-lg font-bold text-[#111318] text-center mb-5">RADAA HQ</h2>
+            <div className="w-10 h-1 rounded-full bg-[#D1D5DB] mx-auto mb-3" aria-hidden="true" />
+            <div className="flex items-center justify-between mb-4">
+              <div className="w-10" aria-hidden="true" />
+              <h2 className="text-lg font-bold text-[#111318]">RADAA HQ</h2>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                aria-label="Close navigation menu"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-[#F5F6FA] flex items-center justify-center text-[#6A707C] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
             <div className="grid grid-cols-3 gap-3">
-              {NAV_ITEMS.filter((n) => secondarySections.includes(n.id)).map((item) => {
+              {secondarySections.map((secId) => {
+                const item = NAV_ITEMS.find((n) => n.id === secId);
+                if (!item) return null;
                 const Icon = item.icon;
                 const active = activeSection === item.id;
                 return (
@@ -501,16 +532,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       setMoreOpen(false);
                       navigate(item.id);
                     }}
-                    className={`min-h-[96px] p-3 rounded-2xl border crm-tile-shadow flex flex-col items-center justify-center gap-2 text-center transition-colors cursor-pointer ${
+                    className={`min-h-[96px] p-3 rounded-2xl border crm-tile-shadow flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer ${
                       active
                         ? 'border-[var(--brand-accent-border)] bg-[var(--brand-accent-soft)] text-[var(--brand-accent)]'
-                        : 'border-[#ECEEF2] bg-white text-[#111318] active:bg-[#F5F6FA]'
+                        : item.id === 'analytics'
+                          ? 'border-[#CBE6FA] bg-[#F4FAFF] text-[#111318] active:bg-[#E8F4FD]'
+                          : 'border-[#ECEEF2] bg-white text-[#111318] active:bg-[#F5F6FA]'
                     }`}
                   >
                     <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${item.iconWell}`}>
                       <Icon className="w-5 h-5" />
                     </span>
                     <span className="text-xs font-bold leading-tight">{item.shortLabel}</span>
+                    {item.id === 'analytics' && (
+                      <span className="text-[10px] font-medium text-[#0284C7] leading-none">
+                        Live + Manual
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -586,6 +624,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <OfflineIndicator />
+      <GlobalQuickAddModal />
     </div>
   );
 }

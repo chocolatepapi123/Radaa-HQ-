@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Bug, Edit3, Layers, MessageSquare, Package, Plus, Trash2 } from 'lucide-react';
 import { useGrowth } from '../../store/useGrowthStore';
 import type {
@@ -17,6 +17,7 @@ import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   KpiTile,
@@ -64,8 +65,6 @@ export function ProductPage() {
     deleteRelease,
     addTask,
     showToast,
-    quickCreate,
-    clearQuickCreate,
   } = useGrowth();
 
   const [tab, setTab] = useState<ProductTab>('features');
@@ -119,13 +118,6 @@ export function ProductPage() {
     setFAttachments([]);
     setFeatModal({ open: true, editing: null });
   };
-
-  useEffect(() => {
-    if (quickCreate === 'feature') {
-      openCreateFeature();
-      clearQuickCreate();
-    }
-  }, [quickCreate, clearQuickCreate]);
 
   const openEditFeature = (f: ProductFeature) => {
     setFName(f.name);
@@ -568,38 +560,42 @@ export function ProductPage() {
       {/* Modals */}
       <Modal open={featModal.open} onClose={() => setFeatModal({ open: false, editing: null })} title={featModal.editing ? 'Edit product feature' : 'Add product feature'} footer={<><SecondaryButton onClick={() => setFeatModal({ open: false, editing: null })}>Cancel</SecondaryButton><PrimaryButton type="submit" form="feat-form">Save</PrimaryButton></>}>
         <form id="feat-form" onSubmit={saveFeature} className="space-y-4">
-          <div><FieldLabel htmlFor="f-name" required>Feature name</FieldLabel><input id="f-name" value={fName} onChange={(e) => setFName(e.target.value)} className={inputClass} required /></div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div><FieldLabel htmlFor="f-area">Area</FieldLabel><select id="f-area" value={fArea} onChange={(e) => setFArea(e.target.value as ProductArea)} className={inputClass}>{AREAS.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>
-            <div><FieldLabel htmlFor="f-stage">Stage</FieldLabel><select id="f-stage" value={fStage} onChange={(e) => setFStage(e.target.value as FeatureStage)} className={inputClass}>{STAGES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
-            <div><FieldLabel htmlFor="f-prio">Priority</FieldLabel><select id="f-prio" value={fPrio} onChange={(e) => setFPrio(e.target.value as PriorityLevel)} className={inputClass}><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select></div>
-          </div>
-          <div><FieldLabel htmlFor="f-rel">Target release date</FieldLabel><input id="f-rel" type="date" value={fRelease} onChange={(e) => setFRelease(e.target.value)} className={inputClass} /></div>
-          <div><FieldLabel htmlFor="f-desc">Description</FieldLabel><textarea id="f-desc" value={fDesc} onChange={(e) => setFDesc(e.target.value)} className={textareaClass} /></div>
-          <div><FieldLabel htmlFor="f-notes">Notes</FieldLabel><textarea id="f-notes" value={fNotes} onChange={(e) => setFNotes(e.target.value)} className={textareaClass} /></div>
-          <AttachmentField
-            label="UI mockups, specs & screenshots"
-            value={fAttachments}
-            onChange={setFAttachments}
-            category="Product Features"
-          />
+          <div><FieldLabel htmlFor="f-name" required>Feature / idea title</FieldLabel><input id="f-name" value={fName} onChange={(e) => setFName(e.target.value)} className={inputClass} required /></div>
+          <div><FieldLabel htmlFor="f-desc">Short description (optional)</FieldLabel><textarea id="f-desc" value={fDesc} onChange={(e) => setFDesc(e.target.value)} className={textareaClass} /></div>
+          <ExpandableDetails label="Add details" hint="Area, stage, priority, target date & files" defaultOpen={Boolean(featModal.editing)}>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div><FieldLabel htmlFor="f-area">Area</FieldLabel><select id="f-area" value={fArea} onChange={(e) => setFArea(e.target.value as ProductArea)} className={inputClass}>{AREAS.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>
+              <div><FieldLabel htmlFor="f-stage">Stage</FieldLabel><select id="f-stage" value={fStage} onChange={(e) => setFStage(e.target.value as FeatureStage)} className={inputClass}>{STAGES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
+              <div><FieldLabel htmlFor="f-prio">Priority</FieldLabel><select id="f-prio" value={fPrio} onChange={(e) => setFPrio(e.target.value as PriorityLevel)} className={inputClass}><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select></div>
+            </div>
+            <div><FieldLabel htmlFor="f-rel">Target release date</FieldLabel><input id="f-rel" type="date" value={fRelease} onChange={(e) => setFRelease(e.target.value)} className={inputClass} /></div>
+            <div><FieldLabel htmlFor="f-notes">Notes</FieldLabel><textarea id="f-notes" value={fNotes} onChange={(e) => setFNotes(e.target.value)} className={textareaClass} /></div>
+            <AttachmentField
+              label="UI mockups, specs & screenshots"
+              value={fAttachments}
+              onChange={setFAttachments}
+              category="Product Features"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 
       <Modal open={bugModal.open} onClose={() => setBugModal({ open: false, editing: null })} title={bugModal.editing ? 'Edit bug' : 'Log bug'} maxWidth="md" footer={<><SecondaryButton onClick={() => setBugModal({ open: false, editing: null })}>Cancel</SecondaryButton><PrimaryButton type="submit" form="bug-form">{bugModal.editing ? 'Save changes' : 'Log bug'}</PrimaryButton></>}>
         <form id="bug-form" onSubmit={saveBug} className="space-y-4">
           <div><FieldLabel htmlFor="b-title" required>Bug summary</FieldLabel><input id="b-title" value={bTitle} onChange={(e) => setBTitle(e.target.value)} className={inputClass} required /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="b-area">Area</FieldLabel><select id="b-area" value={bArea} onChange={(e) => setBArea(e.target.value as ProductArea)} className={inputClass}>{AREAS.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>
-            <div><FieldLabel htmlFor="b-sev">Severity</FieldLabel><select id="b-sev" value={bSev} onChange={(e) => setBSev(e.target.value as BugSeverity)} className={inputClass}><option value="Critical">Critical</option><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select></div>
-          </div>
-          <div><FieldLabel htmlFor="b-notes">Steps / notes</FieldLabel><textarea id="b-notes" value={bNotes} onChange={(e) => setBNotes(e.target.value)} className={textareaClass} /></div>
-          <AttachmentField
-            label="Bug screenshots / screen recordings"
-            value={bAttachments}
-            onChange={setBAttachments}
-            category="Product Bugs"
-          />
+          <ExpandableDetails label="Add details" hint="Area, severity, notes & screenshots" defaultOpen={Boolean(bugModal.editing)}>
+            <div className="grid grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="b-area">Area</FieldLabel><select id="b-area" value={bArea} onChange={(e) => setBArea(e.target.value as ProductArea)} className={inputClass}>{AREAS.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>
+              <div><FieldLabel htmlFor="b-sev">Severity</FieldLabel><select id="b-sev" value={bSev} onChange={(e) => setBSev(e.target.value as BugSeverity)} className={inputClass}><option value="Critical">Critical</option><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select></div>
+            </div>
+            <div><FieldLabel htmlFor="b-notes">Steps / notes</FieldLabel><textarea id="b-notes" value={bNotes} onChange={(e) => setBNotes(e.target.value)} className={textareaClass} /></div>
+            <AttachmentField
+              label="Bug screenshots / screen recordings"
+              value={bAttachments}
+              onChange={setBAttachments}
+              category="Product Bugs"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 

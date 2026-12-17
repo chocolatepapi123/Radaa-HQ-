@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createStarterState } from '../data/seedData';
+import { createStarterState, starterDashboardBanners } from '../data/seedData';
+import { useAnalyticsIntegrations } from '../hooks/useAnalyticsIntegrations';
 import { subscribeRoutePopState } from '../hooks/useBackHandler';
 import type {
   ActivityEntry,
@@ -10,6 +11,7 @@ import type {
   ChannelTargets,
   ContentItem,
   ContentStatus,
+  DashboardBanner,
   DecisionLogItem,
   ExpenseEntry,
   FounderNote,
@@ -25,6 +27,7 @@ import type {
   ProductFeature,
   ProductRelease,
   Project,
+  QuickCreateTarget,
   ReferralProgramItem,
   RevenueStream,
   StrategyData,
@@ -72,17 +75,7 @@ export interface ToastMessage {
   kind: 'success' | 'error' | 'info';
 }
 
-export type QuickCreateTarget =
-  | 'content'
-  | 'task'
-  | 'project'
-  | 'campaign'
-  | 'partnership'
-  | 'metric'
-  | 'note'
-  | 'feature'
-  | 'expense'
-  | null;
+export type { QuickCreateTarget };
 
 interface GrowthContextValue {
   state: AppState;
@@ -98,12 +91,19 @@ interface GrowthContextValue {
   openQuickCreate: (target: QuickCreateTarget) => void;
   clearQuickCreate: () => void;
   latestMetrics: MetricSnapshot;
+  analyticsLive: ReturnType<typeof useAnalyticsIntegrations>;
+  // Dashboard Banners
+  addBanner: (item: Omit<DashboardBanner, 'id' | 'updatedAt'>, insertAtIndex?: number) => DashboardBanner;
+  updateBanner: (id: string, patch: Partial<DashboardBanner>) => void;
+  deleteBanner: (id: string) => void;
+  moveBanner: (id: string, targetIndex: number) => void;
+  resetBannersToDefault: () => void;
   // Content
   addContent: (item: Omit<ContentItem, 'id' | 'createdAt' | 'updatedAt'>) => ContentItem;
   updateContent: (id: string, patch: Partial<ContentItem>) => void;
   updateContentStatus: (id: string, status: ContentStatus) => void;
   deleteContent: (id: string) => void;
-  convertContentToTask: (contentId: string) => void;
+  convertContentToTask: (contentId: string) => TaskItem | null;
   // Campaigns
   addCampaign: (item: Omit<Campaign, 'id' | 'createdAt' | 'updatedAt'>) => Campaign;
   updateCampaign: (id: string, patch: Partial<Campaign>) => void;
@@ -128,7 +128,7 @@ interface GrowthContextValue {
   addFeature: (item: Omit<ProductFeature, 'id' | 'createdAt' | 'updatedAt'>) => ProductFeature;
   updateFeature: (id: string, patch: Partial<ProductFeature>) => void;
   deleteFeature: (id: string) => void;
-  addBug: (item: Omit<ProductBug, 'id'>) => void;
+  addBug: (item: Omit<ProductBug, 'id'>) => ProductBug;
   updateBug: (id: string, patch: Partial<ProductBug>) => void;
   deleteBug: (id: string) => void;
   addFeedback: (item: Omit<UserFeedback, 'id'>) => void;
@@ -141,7 +141,7 @@ interface GrowthContextValue {
   addRevenueStream: (item: Omit<RevenueStream, 'id'>) => void;
   updateRevenueStream: (id: string, patch: Partial<RevenueStream>) => void;
   deleteRevenueStream: (id: string) => void;
-  addExpense: (item: Omit<ExpenseEntry, 'id'>) => void;
+  addExpense: (item: Omit<ExpenseEntry, 'id'>) => ExpenseEntry;
   updateExpense: (id: string, patch: Partial<ExpenseEntry>) => void;
   deleteExpense: (id: string) => void;
   // Community & Experiments
@@ -163,14 +163,14 @@ interface GrowthContextValue {
   addNote: (item: Omit<FounderNote, 'id' | 'createdAt' | 'updatedAt'>) => FounderNote;
   updateNote: (id: string, patch: Partial<FounderNote>) => void;
   deleteNote: (id: string) => void;
-  convertNoteToTask: (noteId: string) => void;
-  convertNoteToContent: (noteId: string) => void;
-  addDecision: (item: Omit<DecisionLogItem, 'id'>) => void;
+  convertNoteToTask: (noteId: string) => TaskItem | null;
+  convertNoteToContent: (noteId: string) => ContentItem | null;
+  addDecision: (item: Omit<DecisionLogItem, 'id'>) => DecisionLogItem;
   updateDecision: (id: string, patch: Partial<DecisionLogItem>) => void;
   deleteDecision: (id: string) => void;
   addLink: (item: Omit<ImportantLink, 'id'>) => void;
   deleteLink: (id: string) => void;
-  addReview: (item: Omit<PeriodicReview, 'id' | 'createdAt'>) => void;
+  addReview: (item: Omit<PeriodicReview, 'id' | 'createdAt'>) => PeriodicReview;
   deleteReview: (id: string) => void;
   updateChannelPlan: (id: string, patch: Partial<ChannelPlan>) => void;
   updateFounderRoutine: (patch: Partial<FounderRoutine>, silent?: boolean) => void;
@@ -207,6 +207,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     return null;
   });
   const [quickCreate, setQuickCreate] = useState<QuickCreateTarget>(null);
+  const analyticsLive = useAnalyticsIntegrations();
   const [historyDepth, setHistoryDepth] = useState<number>(0);
   const historyDepthRef = useRef<number>(0);
   const latestStateRef = useRef<AppState>(state);
@@ -376,21 +377,10 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
 
   const canGoBack = historyDepth > 0 || activeSection !== 'dashboard';
 
-  const openQuickCreate = useCallback(
-    (target: QuickCreateTarget) => {
-      if (!target) return;
-      if (target === 'content') navigate('content');
-      if (target === 'task' || target === 'project') navigate('tasks');
-      if (target === 'campaign') navigate('campaigns');
-      if (target === 'partnership') navigate('partnerships');
-      if (target === 'metric') navigate('analytics');
-      if (target === 'note') navigate('notes');
-      if (target === 'feature') navigate('product');
-      if (target === 'expense') navigate('business');
-      setQuickCreate(target);
-    },
-    [navigate]
-  );
+  const openQuickCreate = useCallback((target: QuickCreateTarget) => {
+    if (!target) return;
+    setQuickCreate(target);
+  }, []);
 
   const clearQuickCreate = useCallback(() => setQuickCreate(null), []);
 
@@ -418,6 +408,101 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     const sorted = [...state.metrics].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
     return sorted[sorted.length - 1];
   }, [state.metrics]);
+
+  // Dashboard Banner CRUD & Ordering
+  const addBanner = useCallback(
+    (item: Omit<DashboardBanner, 'id' | 'updatedAt'>, insertAtIndex?: number): DashboardBanner => {
+      const now = new Date().toISOString();
+      const created: DashboardBanner = { ...item, id: makeId('bnr'), updatedAt: now };
+      setState((prev) => {
+        const list = [...(prev.dashboardBanners ?? starterDashboardBanners)];
+        if (typeof insertAtIndex === 'number' && insertAtIndex >= 0 && insertAtIndex <= list.length) {
+          list.splice(insertAtIndex, 0, created);
+        } else {
+          list.push(created);
+        }
+        return {
+          ...prev,
+          lastUpdated: now,
+          dashboardBanners: list,
+          activity: prependActivity(prev.activity, 'Added banner card', 'Command Centre', created.title),
+        };
+      });
+      showToast('Featured card added.');
+      return created;
+    },
+    [showToast]
+  );
+
+  const updateBanner = useCallback(
+    (id: string, patch: Partial<DashboardBanner>) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const base = prev.dashboardBanners ?? starterDashboardBanners;
+        const target = base.find((b) => b.id === id);
+        if (!target) return prev;
+        return {
+          ...prev,
+          lastUpdated: now,
+          dashboardBanners: base.map((b) => (b.id === id ? { ...b, ...patch, updatedAt: now } : b)),
+          activity: prependActivity(prev.activity, 'Updated banner card', 'Command Centre', patch.title ?? target.title),
+        };
+      });
+      showToast('Featured card updated.');
+    },
+    [showToast]
+  );
+
+  const deleteBanner = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const base = prev.dashboardBanners ?? starterDashboardBanners;
+        const target = base.find((b) => b.id === id);
+        return {
+          ...prev,
+          lastUpdated: now,
+          dashboardBanners: base.filter((b) => b.id !== id),
+          activity: target ? prependActivity(prev.activity, 'Removed banner card', 'Command Centre', target.title) : prev.activity,
+        };
+      });
+      showToast('Featured card deleted.');
+    },
+    [showToast]
+  );
+
+  const moveBanner = useCallback(
+    (id: string, targetIndex: number) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const list = [...(prev.dashboardBanners ?? starterDashboardBanners)];
+        const currentIndex = list.findIndex((b) => b.id === id);
+        if (currentIndex === -1) return prev;
+        const clamped = Math.max(0, Math.min(list.length - 1, targetIndex));
+        if (clamped === currentIndex) return prev;
+        const [item] = list.splice(currentIndex, 1);
+        list.splice(clamped, 0, item);
+        return {
+          ...prev,
+          lastUpdated: now,
+          dashboardBanners: list,
+        };
+      });
+      showToast('Card order updated.');
+    },
+    [showToast]
+  );
+
+  const resetBannersToDefault = useCallback(() => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      lastUpdated: now,
+      dashboardBanners: starterDashboardBanners.map((b) => ({ ...b, updatedAt: now })),
+      activity: prependActivity(prev.activity, 'Restored default banners', 'Command Centre', 'Sprint & Underground'),
+    }));
+    showToast('Default featured cards restored.');
+  }, [showToast]);
 
   // Content CRUD
   const addContent = useCallback(
@@ -496,8 +581,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const convertContentToTask = useCallback(
-    (contentId: string) => {
+    (contentId: string): TaskItem | null => {
       const now = new Date().toISOString();
+      let createdTask: TaskItem | null = null;
       setState((prev) => {
         const item = prev.content.find((c) => c.id === contentId);
         if (!item) return prev;
@@ -530,6 +616,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
           createdAt: now,
           updatedAt: now,
         };
+        createdTask = task;
         return {
           ...prev,
           lastUpdated: now,
@@ -538,6 +625,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         };
       });
       showToast('Content task created in Tasks & Operations.');
+      return createdTask;
     },
     [showToast]
   );
@@ -890,15 +978,17 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  const addBug = useCallback((item: Omit<ProductBug, 'id'>) => {
+  const addBug = useCallback((item: Omit<ProductBug, 'id'>): ProductBug => {
     const now = new Date().toISOString();
+    const created: ProductBug = { ...item, id: makeId('bug') };
     setState((prev) => ({
       ...prev,
       lastUpdated: now,
-      productBugs: [{ ...item, id: makeId('bug') }, ...prev.productBugs],
+      productBugs: [created, ...prev.productBugs],
       activity: prependActivity(prev.activity, 'Logged bug', 'Product', item.title),
     }));
     showToast('Bug recorded.');
+    return created;
   }, [showToast]);
 
   const updateBug = useCallback((id: string, patch: Partial<ProductBug>) => {
@@ -1020,15 +1110,17 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     showToast('Revenue stream deleted.');
   }, [showToast]);
 
-  const addExpense = useCallback((item: Omit<ExpenseEntry, 'id'>) => {
+  const addExpense = useCallback((item: Omit<ExpenseEntry, 'id'>): ExpenseEntry => {
     const now = new Date().toISOString();
+    const created: ExpenseEntry = { ...item, id: makeId('exp') };
     setState((prev) => ({
       ...prev,
       lastUpdated: now,
-      expenses: [{ ...item, id: makeId('exp') }, ...prev.expenses],
+      expenses: [created, ...prev.expenses],
       activity: prependActivity(prev.activity, 'Recorded expense', 'Business Dev', `${item.label} · KES ${item.amount}`),
     }));
     showToast('Expense logged.');
+    return created;
   }, [showToast]);
 
   const updateExpense = useCallback((id: string, patch: Partial<ExpenseEntry>) => {
@@ -1215,8 +1307,9 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     showToast('Note deleted.');
   }, [showToast]);
 
-  const convertNoteToTask = useCallback((noteId: string) => {
+  const convertNoteToTask = useCallback((noteId: string): TaskItem | null => {
     const now = new Date().toISOString();
+    let createdTask: TaskItem | null = null;
     setState((prev) => {
       const note = prev.notes.find((n) => n.id === noteId);
       if (!note) return prev;
@@ -1243,6 +1336,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         createdAt: now,
         updatedAt: now,
       };
+      createdTask = task;
       return {
         ...prev,
         lastUpdated: now,
@@ -1251,10 +1345,12 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       };
     });
     showToast('Note converted to task.');
+    return createdTask;
   }, [showToast]);
 
-  const convertNoteToContent = useCallback((noteId: string) => {
+  const convertNoteToContent = useCallback((noteId: string): ContentItem | null => {
     const now = new Date().toISOString();
+    let createdItem: ContentItem | null = null;
     setState((prev) => {
       const note = prev.notes.find((n) => n.id === noteId);
       if (!note) return prev;
@@ -1285,6 +1381,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
         createdAt: now,
         updatedAt: now,
       };
+      createdItem = item;
       return {
         ...prev,
         lastUpdated: now,
@@ -1293,17 +1390,20 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       };
     });
     showToast('Note added to Content Studio.');
+    return createdItem;
   }, [showToast]);
 
-  const addDecision = useCallback((item: Omit<DecisionLogItem, 'id'>) => {
+  const addDecision = useCallback((item: Omit<DecisionLogItem, 'id'>): DecisionLogItem => {
     const now = new Date().toISOString();
+    const created: DecisionLogItem = { ...item, id: makeId('dec') };
     setState((prev) => ({
       ...prev,
       lastUpdated: now,
-      decisions: [{ ...item, id: makeId('dec') }, ...prev.decisions],
+      decisions: [created, ...prev.decisions],
       activity: prependActivity(prev.activity, 'Logged decision', 'Founder Workspace', item.title),
     }));
     showToast('Decision logged.');
+    return created;
   }, [showToast]);
 
   const updateDecision = useCallback((id: string, patch: Partial<DecisionLogItem>) => {
@@ -1342,15 +1442,17 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     showToast('Link removed.');
   }, [showToast]);
 
-  const addReview = useCallback((item: Omit<PeriodicReview, 'id' | 'createdAt'>) => {
+  const addReview = useCallback((item: Omit<PeriodicReview, 'id' | 'createdAt'>): PeriodicReview => {
     const now = new Date().toISOString();
+    const created: PeriodicReview = { ...item, id: makeId('revw'), createdAt: now };
     setState((prev) => ({
       ...prev,
       lastUpdated: now,
-      reviews: [{ ...item, id: makeId('revw'), createdAt: now }, ...prev.reviews],
+      reviews: [created, ...prev.reviews],
       activity: prependActivity(prev.activity, `Logged ${item.periodType} review`, 'Founder Workspace', item.periodLabel),
     }));
     showToast('Review saved.');
+    return created;
   }, [showToast]);
 
   const deleteReview = useCallback((id: string) => {
@@ -1452,6 +1554,12 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       openQuickCreate,
       clearQuickCreate,
       latestMetrics,
+      analyticsLive,
+      addBanner,
+      updateBanner,
+      deleteBanner,
+      moveBanner,
+      resetBannersToDefault,
       addContent,
       updateContent,
       updateContentStatus,
@@ -1535,6 +1643,12 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       openQuickCreate,
       clearQuickCreate,
       latestMetrics,
+      analyticsLive,
+      addBanner,
+      updateBanner,
+      deleteBanner,
+      moveBanner,
+      resetBannersToDefault,
       addContent,
       updateContent,
       updateContentStatus,

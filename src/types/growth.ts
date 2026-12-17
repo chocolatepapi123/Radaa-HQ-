@@ -106,6 +106,36 @@ export interface AttachmentRef {
   createdAt: string;
 }
 
+export type DashboardBannerStatus = 'active' | 'hidden' | 'archived';
+
+export interface DashboardBanner {
+  id: string;
+  title: string;
+  subtitle: string;
+  meta: string;
+  ctaLabel: string;
+  destinationSection: NavSection;
+  status: DashboardBannerStatus;
+  builtInImageKey?: 'sprint' | 'underground';
+  imageAttachmentId?: string;
+  updatedAt: string;
+}
+
+export type QuickCreateTarget =
+  | 'note'
+  | 'content'
+  | 'task'
+  | 'project'
+  | 'campaign'
+  | 'partnership'
+  | 'feature'
+  | 'bug'
+  | 'decision'
+  | 'review'
+  | 'expense'
+  | 'metric'
+  | null;
+
 export interface BrandConfig {
   founderName: string;
   brandName: string;
@@ -634,5 +664,6 @@ export interface AppState {
   notes: FounderNote[];
   channelPlans?: ChannelPlan[];
   founderRoutine?: FounderRoutine;
+  dashboardBanners?: DashboardBanner[];
   activity: ActivityEntry[];
 }

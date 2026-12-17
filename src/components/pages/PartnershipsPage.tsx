@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Archive,
   CheckCircle2,
@@ -20,6 +20,7 @@ import { AttachmentCountBadge, AttachmentField, AttachmentStrip } from '../ui/At
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   partnerStageTone,
@@ -59,8 +60,6 @@ export function PartnershipsPage() {
     addPartnerHistory,
     deletePartnership,
     showToast,
-    quickCreate,
-    clearQuickCreate,
   } = useGrowth();
 
   const [search, setSearch] = useState('');
@@ -105,13 +104,6 @@ export function PartnershipsPage() {
     setHistoryEntry('');
     setModalOpen(true);
   };
-
-  useEffect(() => {
-    if (quickCreate === 'partnership') {
-      openCreate();
-      clearQuickCreate();
-    }
-  }, [quickCreate, clearQuickCreate]);
 
   const openEdit = (p: Partnership) => {
     setEditing(p);
@@ -406,42 +398,44 @@ export function PartnershipsPage() {
         }
       >
         <form id="prt-form" onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="pr-org" required>Organisation</FieldLabel><input id="pr-org" value={organization} onChange={(e) => setOrganization(e.target.value)} className={inputClass} required /></div>
-            <div>
-              <FieldLabel htmlFor="pr-cat">Category</FieldLabel>
-              <select id="pr-cat" value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
-                {PARTNER_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-                {category && !PARTNER_CATEGORIES.includes(category as (typeof PARTNER_CATEGORIES)[number]) && (
-                  <option value={category}>{category}</option>
-                )}
-              </select>
+          <div><FieldLabel htmlFor="pr-org" required>Organisation / Brand</FieldLabel><input id="pr-org" value={organization} onChange={(e) => setOrganization(e.target.value)} placeholder="Venue, brand, organizer, or creator..." className={inputClass} required /></div>
+          <ExpandableDetails label="Add details" hint="Category, stage, contact, follow-ups & files" defaultOpen={Boolean(editing)}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <FieldLabel htmlFor="pr-cat">Category</FieldLabel>
+                <select id="pr-cat" value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
+                  {PARTNER_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                  {category && !PARTNER_CATEGORIES.includes(category as (typeof PARTNER_CATEGORIES)[number]) && (
+                    <option value={category}>{category}</option>
+                  )}
+                </select>
+              </div>
+              <div><FieldLabel htmlFor="pr-st">Stage</FieldLabel><select id="pr-st" value={stage} onChange={(e) => setStage(e.target.value as PartnerStage)} className={inputClass}>{STAGES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
             </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="pr-cp">Contact person</FieldLabel><input id="pr-cp" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="pr-ci">Contact info</FieldLabel><input id="pr-ci" value={contactInfo} onChange={(e) => setContactInfo(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div><FieldLabel htmlFor="pr-opp">Opportunity</FieldLabel><textarea id="pr-opp" value={opportunity} onChange={(e) => setOpportunity(e.target.value)} className={textareaClass} /></div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div><FieldLabel htmlFor="pr-st">Stage</FieldLabel><select id="pr-st" value={stage} onChange={(e) => setStage(e.target.value as PartnerStage)} className={inputClass}>{STAGES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
-            <div><FieldLabel htmlFor="pr-ps">Proposal</FieldLabel><input id="pr-ps" value={proposalStatus} onChange={(e) => setProposalStatus(e.target.value)} placeholder="Not sent, Sent..." className={inputClass} /></div>
-            <div><FieldLabel htmlFor="pr-lc">Last contact</FieldLabel><input id="pr-lc" type="date" value={lastContactDate} onChange={(e) => setLastContactDate(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="pr-nf">Next follow-up</FieldLabel><input id="pr-nf" type="date" value={nextFollowUp} onChange={(e) => setNextFollowUp(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="pr-cmp">Linked campaign</FieldLabel><select id="pr-cmp" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-            <div><FieldLabel htmlFor="pr-val">Expected value</FieldLabel><input id="pr-val" value={expectedValue} onChange={(e) => setExpectedValue(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div><FieldLabel htmlFor="pr-notes">Notes</FieldLabel><textarea id="pr-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} /></div>
-          <AttachmentField
-            label="Venue photos, rate cards & proposals"
-            value={attachments}
-            onChange={setAttachments}
-            category="Partnerships"
-          />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="pr-cp">Contact person</FieldLabel><input id="pr-cp" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="pr-ci">Contact info</FieldLabel><input id="pr-ci" value={contactInfo} onChange={(e) => setContactInfo(e.target.value)} className={inputClass} /></div>
+            </div>
+            <div><FieldLabel htmlFor="pr-opp">Opportunity</FieldLabel><textarea id="pr-opp" value={opportunity} onChange={(e) => setOpportunity(e.target.value)} className={textareaClass} /></div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div><FieldLabel htmlFor="pr-ps">Proposal</FieldLabel><input id="pr-ps" value={proposalStatus} onChange={(e) => setProposalStatus(e.target.value)} placeholder="Not sent, Sent..." className={inputClass} /></div>
+              <div><FieldLabel htmlFor="pr-lc">Last contact</FieldLabel><input id="pr-lc" type="date" value={lastContactDate} onChange={(e) => setLastContactDate(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="pr-nf">Next follow-up</FieldLabel><input id="pr-nf" type="date" value={nextFollowUp} onChange={(e) => setNextFollowUp(e.target.value)} className={inputClass} /></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="pr-cmp">Linked campaign</FieldLabel><select id="pr-cmp" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={inputClass}><option value="">None</option>{state.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+              <div><FieldLabel htmlFor="pr-val">Expected value</FieldLabel><input id="pr-val" value={expectedValue} onChange={(e) => setExpectedValue(e.target.value)} className={inputClass} /></div>
+            </div>
+            <div><FieldLabel htmlFor="pr-notes">Notes</FieldLabel><textarea id="pr-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} /></div>
+            <AttachmentField
+              label="Venue photos, rate cards & proposals"
+              value={attachments}
+              onChange={setAttachments}
+              category="Partnerships"
+            />
+          </ExpandableDetails>
 
           {liveEditing && (
             <div className="pt-3 border-t border-[#ECEEF2] space-y-2.5">

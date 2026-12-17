@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CalendarDays, Camera, CheckSquare, Download, Edit3, ImagePlus, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { deleteMediaRecord, formatFileSize, isImageMime, saveMediaFile, useMediaUrl, useMediaVaultList, type StoredMediaRecord } from '../../store/mediaVault';
 import { useGrowth } from '../../store/useGrowthStore';
@@ -9,6 +9,7 @@ import { AttachmentField, AttachmentLightboxModal, AttachmentStrip } from '../ui
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   PageHeader,
@@ -70,8 +71,6 @@ export function ContentStudioPage() {
     convertContentToTask,
     updateChannelPlan,
     showToast,
-    quickCreate,
-    clearQuickCreate,
   } = useGrowth();
 
   const [studioTab, setStudioTab] = useState<'ideas' | 'channels' | 'media'>('ideas');
@@ -112,14 +111,6 @@ export function ContentStudioPage() {
     setError('');
     setModalOpen(true);
   };
-
-  useEffect(() => {
-    if (quickCreate === 'content') {
-      openCreate();
-      clearQuickCreate();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quickCreate]);
 
   const openEditPlan = (plan: ChannelPlan) => {
     setEditingPlan(plan);
@@ -653,59 +644,61 @@ export function ContentStudioPage() {
           {error && <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>}
           <div>
             <FieldLabel htmlFor="c-title" required>Title / Idea</FieldLabel>
-            <input id="c-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputClass} required />
+            <input id="c-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Quick idea or working title..." className={inputClass} required />
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
-            <div><FieldLabel htmlFor="c-show">Show</FieldLabel><select id="c-show" value={form.show} onChange={(e) => setForm({ ...form, show: e.target.value as ContentShow })} className={inputClass}>{SHOWS.map((sh) => <option key={sh} value={sh}>{sh}</option>)}</select></div>
-            <div><FieldLabel htmlFor="c-plat">Platform</FieldLabel><select id="c-plat" value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value as Platform })} className={inputClass}>{PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
-            <div><FieldLabel htmlFor="c-stat">Status</FieldLabel><select id="c-stat" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ContentStatus })} className={inputClass}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
-            <div><FieldLabel htmlFor="c-appr">Approval</FieldLabel><select id="c-appr" value={form.approvalStatus} onChange={(e) => setForm({ ...form, approvalStatus: e.target.value as ContentApprovalStatus })} className={inputClass}>{APPROVAL_STATUSES.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>
-            <div><FieldLabel htmlFor="c-prio">Priority</FieldLabel><select id="c-prio" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as PriorityLevel })} className={inputClass}>{PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
-            <div><FieldLabel htmlFor="c-cat">Category</FieldLabel><select id="c-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ContentCategory })} className={inputClass}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div><FieldLabel htmlFor="c-fmt">Format</FieldLabel><input id="c-fmt" value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="c-date">Deadline / planned</FieldLabel><input id="c-date" type="date" value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="c-camp">Campaign</FieldLabel><select id="c-camp" value={form.campaignId} onChange={(e) => setForm({ ...form, campaignId: e.target.value })} className={inputClass}><option value="">None</option>{state.campaigns.map((camp) => <option key={camp.id} value={camp.id}>{camp.name}</option>)}</select></div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div><FieldLabel htmlFor="c-aud">Target audience</FieldLabel><input id="c-aud" value={form.targetAudience} onChange={(e) => setForm({ ...form, targetAudience: e.target.value })} className={inputClass} placeholder="e.g. Nairobi Gen Z & Millennials" /></div>
-            <div><FieldLabel htmlFor="c-dest">Product destination</FieldLabel><input id="c-dest" value={form.productDestination} onChange={(e) => setForm({ ...form, productDestination: e.target.value })} className={inputClass} placeholder="e.g. radaa.app/events" /></div>
-            <div><FieldLabel htmlFor="c-req">Production requirements</FieldLabel><input id="c-req" value={form.productionRequirements} onChange={(e) => setForm({ ...form, productionRequirements: e.target.value })} className={inputClass} placeholder="e.g. Screen capture + captions" /></div>
-          </div>
-          <div><FieldLabel htmlFor="c-hook">Hook</FieldLabel><textarea id="c-hook" value={form.hook} onChange={(e) => setForm({ ...form, hook: e.target.value })} className={textareaClass} /></div>
-          <div><FieldLabel htmlFor="c-sup">Supporting line</FieldLabel><input id="c-sup" value={form.supportingLine} onChange={(e) => setForm({ ...form, supportingLine: e.target.value })} className={inputClass} /></div>
-          <div><FieldLabel htmlFor="c-script">Script / slide outline</FieldLabel><textarea id="c-script" value={form.script} onChange={(e) => setForm({ ...form, script: e.target.value })} className={textareaClass} placeholder="Scene by scene or slide-by-slide notes" /></div>
-          <div><FieldLabel htmlFor="c-cap">Caption</FieldLabel><textarea id="c-cap" value={form.caption} onChange={(e) => setForm({ ...form, caption: e.target.value })} className={textareaClass} /></div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="c-hash">Hashtags</FieldLabel><input id="c-hash" value={form.hashtags} onChange={(e) => setForm({ ...form, hashtags: e.target.value })} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="c-cta">Call to action</FieldLabel><input id="c-cta" value={form.callToAction} onChange={(e) => setForm({ ...form, callToAction: e.target.value })} className={inputClass} /></div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="c-dir">Creative direction</FieldLabel><textarea id="c-dir" value={form.creativeDirection} onChange={(e) => setForm({ ...form, creativeDirection: e.target.value })} className={textareaClass} /></div>
-            <div><FieldLabel htmlFor="c-vis">Visual notes / framing</FieldLabel><textarea id="c-vis" value={form.visualNotes} onChange={(e) => setForm({ ...form, visualNotes: e.target.value })} className={textareaClass} placeholder="Shot list, colour mood, or cover text layout" /></div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="c-asset">Asset reference</FieldLabel><input id="c-asset" value={form.assetRef} onChange={(e) => setForm({ ...form, assetRef: e.target.value })} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="c-pub">Published date</FieldLabel><input id="c-pub" type="date" value={form.publishedDate} onChange={(e) => setForm({ ...form, publishedDate: e.target.value })} className={inputClass} /></div>
-          </div>
-          <AttachmentField
-            label="Creative assets, cover images & scripts"
-            value={form.attachments}
-            onChange={(attachments) => setForm({ ...form, attachments })}
-            category="Content Studio"
-          />
-          <div className="pt-3 border-t border-[#ECEEF2]">
-            <div className="text-xs font-semibold text-[#0C0D0F] mb-2">Post performance (entered manually)</div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div><FieldLabel htmlFor="c-reach">Reach</FieldLabel><input id="c-reach" type="number" min="0" value={form.reach} onChange={(e) => setForm({ ...form, reach: e.target.value })} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="c-imp">Impressions</FieldLabel><input id="c-imp" type="number" min="0" value={form.impressions} onChange={(e) => setForm({ ...form, impressions: e.target.value })} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="c-eng">Engagement</FieldLabel><input id="c-eng" type="number" min="0" value={form.engagement} onChange={(e) => setForm({ ...form, engagement: e.target.value })} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="c-sh">Shares</FieldLabel><input id="c-sh" type="number" min="0" value={form.shares} onChange={(e) => setForm({ ...form, shares: e.target.value })} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="c-sv">Saves</FieldLabel><input id="c-sv" type="number" min="0" value={form.saves} onChange={(e) => setForm({ ...form, saves: e.target.value })} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="c-cl">Link clicks</FieldLabel><input id="c-cl" type="number" min="0" value={form.linkClicks} onChange={(e) => setForm({ ...form, linkClicks: e.target.value })} className={inputClass} /></div>
+          <ExpandableDetails label="Add details" hint="Show, platform, status, script, media & metrics" defaultOpen={Boolean(editing)}>
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+              <div><FieldLabel htmlFor="c-show">Show</FieldLabel><select id="c-show" value={form.show} onChange={(e) => setForm({ ...form, show: e.target.value as ContentShow })} className={inputClass}>{SHOWS.map((sh) => <option key={sh} value={sh}>{sh}</option>)}</select></div>
+              <div><FieldLabel htmlFor="c-plat">Platform</FieldLabel><select id="c-plat" value={form.platform} onChange={(e) => setForm({ ...form, platform: e.target.value as Platform })} className={inputClass}>{PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+              <div><FieldLabel htmlFor="c-stat">Status</FieldLabel><select id="c-stat" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ContentStatus })} className={inputClass}>{STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></div>
+              <div><FieldLabel htmlFor="c-appr">Approval</FieldLabel><select id="c-appr" value={form.approvalStatus} onChange={(e) => setForm({ ...form, approvalStatus: e.target.value as ContentApprovalStatus })} className={inputClass}>{APPROVAL_STATUSES.map((a) => <option key={a} value={a}>{a}</option>)}</select></div>
+              <div><FieldLabel htmlFor="c-prio">Priority</FieldLabel><select id="c-prio" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as PriorityLevel })} className={inputClass}>{PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+              <div><FieldLabel htmlFor="c-cat">Category</FieldLabel><select id="c-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ContentCategory })} className={inputClass}>{CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
             </div>
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><FieldLabel htmlFor="c-fmt">Format</FieldLabel><input id="c-fmt" value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="c-date">Deadline / planned</FieldLabel><input id="c-date" type="date" value={form.plannedDate} onChange={(e) => setForm({ ...form, plannedDate: e.target.value })} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="c-camp">Campaign</FieldLabel><select id="c-camp" value={form.campaignId} onChange={(e) => setForm({ ...form, campaignId: e.target.value })} className={inputClass}><option value="">None</option>{state.campaigns.map((camp) => <option key={camp.id} value={camp.id}>{camp.name}</option>)}</select></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div><FieldLabel htmlFor="c-aud">Target audience</FieldLabel><input id="c-aud" value={form.targetAudience} onChange={(e) => setForm({ ...form, targetAudience: e.target.value })} className={inputClass} placeholder="e.g. Nairobi Gen Z & Millennials" /></div>
+              <div><FieldLabel htmlFor="c-dest">Product destination</FieldLabel><input id="c-dest" value={form.productDestination} onChange={(e) => setForm({ ...form, productDestination: e.target.value })} className={inputClass} placeholder="e.g. radaa.app/events" /></div>
+              <div><FieldLabel htmlFor="c-req">Production requirements</FieldLabel><input id="c-req" value={form.productionRequirements} onChange={(e) => setForm({ ...form, productionRequirements: e.target.value })} className={inputClass} placeholder="e.g. Screen capture + captions" /></div>
+            </div>
+            <div><FieldLabel htmlFor="c-hook">Hook</FieldLabel><textarea id="c-hook" value={form.hook} onChange={(e) => setForm({ ...form, hook: e.target.value })} className={textareaClass} /></div>
+            <div><FieldLabel htmlFor="c-sup">Supporting line</FieldLabel><input id="c-sup" value={form.supportingLine} onChange={(e) => setForm({ ...form, supportingLine: e.target.value })} className={inputClass} /></div>
+            <div><FieldLabel htmlFor="c-script">Script / slide outline</FieldLabel><textarea id="c-script" value={form.script} onChange={(e) => setForm({ ...form, script: e.target.value })} className={textareaClass} placeholder="Scene by scene or slide-by-slide notes" /></div>
+            <div><FieldLabel htmlFor="c-cap">Caption</FieldLabel><textarea id="c-cap" value={form.caption} onChange={(e) => setForm({ ...form, caption: e.target.value })} className={textareaClass} /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="c-hash">Hashtags</FieldLabel><input id="c-hash" value={form.hashtags} onChange={(e) => setForm({ ...form, hashtags: e.target.value })} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="c-cta">Call to action</FieldLabel><input id="c-cta" value={form.callToAction} onChange={(e) => setForm({ ...form, callToAction: e.target.value })} className={inputClass} /></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="c-dir">Creative direction</FieldLabel><textarea id="c-dir" value={form.creativeDirection} onChange={(e) => setForm({ ...form, creativeDirection: e.target.value })} className={textareaClass} /></div>
+              <div><FieldLabel htmlFor="c-vis">Visual notes / framing</FieldLabel><textarea id="c-vis" value={form.visualNotes} onChange={(e) => setForm({ ...form, visualNotes: e.target.value })} className={textareaClass} placeholder="Shot list, colour mood, or cover text layout" /></div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><FieldLabel htmlFor="c-asset">Asset reference</FieldLabel><input id="c-asset" value={form.assetRef} onChange={(e) => setForm({ ...form, assetRef: e.target.value })} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="c-pub">Published date</FieldLabel><input id="c-pub" type="date" value={form.publishedDate} onChange={(e) => setForm({ ...form, publishedDate: e.target.value })} className={inputClass} /></div>
+            </div>
+            <AttachmentField
+              label="Creative assets, cover images & scripts"
+              value={form.attachments}
+              onChange={(attachments) => setForm({ ...form, attachments })}
+              category="Content Studio"
+            />
+            <div className="pt-3 border-t border-[#ECEEF2]">
+              <div className="text-xs font-semibold text-[#0C0D0F] mb-2">Post performance (entered manually)</div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div><FieldLabel htmlFor="c-reach">Reach</FieldLabel><input id="c-reach" type="number" min="0" value={form.reach} onChange={(e) => setForm({ ...form, reach: e.target.value })} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="c-imp">Impressions</FieldLabel><input id="c-imp" type="number" min="0" value={form.impressions} onChange={(e) => setForm({ ...form, impressions: e.target.value })} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="c-eng">Engagement</FieldLabel><input id="c-eng" type="number" min="0" value={form.engagement} onChange={(e) => setForm({ ...form, engagement: e.target.value })} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="c-sh">Shares</FieldLabel><input id="c-sh" type="number" min="0" value={form.shares} onChange={(e) => setForm({ ...form, shares: e.target.value })} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="c-sv">Saves</FieldLabel><input id="c-sv" type="number" min="0" value={form.saves} onChange={(e) => setForm({ ...form, saves: e.target.value })} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="c-cl">Link clicks</FieldLabel><input id="c-cl" type="number" min="0" value={form.linkClicks} onChange={(e) => setForm({ ...form, linkClicks: e.target.value })} className={inputClass} /></div>
+              </div>
+            </div>
+          </ExpandableDetails>
         </form>
       </Modal>
 

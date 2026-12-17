@@ -2,6 +2,7 @@ import type {
   AppState,
   Campaign,
   ContentItem,
+  DashboardBanner,
   DecisionLogItem,
   ExpenseEntry,
   FounderNote,
@@ -34,12 +35,13 @@ import {
   starterTasksV4,
 } from './executionSeeds';
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const NOW = '2026-12-16T08:00:00.000Z';
 
 export const DEFAULT_DASHBOARD_ORDER = [
   'priorities',
+  'analyticsPreview',
   'metrics',
   'operations',
   'tasks',
@@ -50,6 +52,31 @@ export const DEFAULT_DASHBOARD_ORDER = [
   'business',
   'chart',
   'activity',
+];
+
+export const starterDashboardBanners: DashboardBanner[] = [
+  {
+    id: 'bnr_sprint',
+    title: '14-Day Organic Growth Sprint',
+    subtitle: 'Target: 100 IG · 200 TikTok · 50+ Signups across Nairobi',
+    meta: 'Active Growth Sprint',
+    ctaLabel: 'Open Sprint',
+    destinationSection: 'campaigns',
+    status: 'active',
+    builtInImageKey: 'sprint',
+    updatedAt: NOW,
+  },
+  {
+    id: 'bnr_underground',
+    title: 'Underground Vol. 1 & Experiences',
+    subtitle: '7 planned signature concepts across Nairobi & Kenya',
+    meta: 'Planned Future Concept',
+    ctaLabel: 'Explore',
+    destinationSection: 'campaigns',
+    status: 'active',
+    builtInImageKey: 'underground',
+    updatedAt: NOW,
+  },
 ];
 
 const DEFAULT_CAMPAIGN_ID = 'camp_sprint_dec2026';
@@ -1164,6 +1191,7 @@ export function createStarterState(): AppState {
     notes: starterNotes,
     channelPlans: starterChannelPlans,
     founderRoutine: starterFounderRoutine,
+    dashboardBanners: starterDashboardBanners,
     activity: [
       { id: 'act_01', action: 'Workspace populated', entity: 'RADAA HQ', detail: '15 projects, 46 tasks, 9 campaigns, 38 show concepts, 7 channel plans & 10 pillars loaded', timestamp: NOW },
       { id: 'act_02', action: 'Baseline recorded', entity: 'Analytics', detail: '16 Dec 2026 measured baseline · IG 4 · TikTok 17 · X 0 · 11 registrations · KES 0 budget', timestamp: NOW },

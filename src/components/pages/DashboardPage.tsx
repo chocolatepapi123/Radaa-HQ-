@@ -13,10 +13,13 @@ import {
   FileText,
   Handshake,
   Layers,
+  Lock,
   Megaphone,
   NotebookPen,
   Receipt,
+  RefreshCw,
   Settings,
+  SlidersHorizontal,
   TrendingUp,
   UserPlus,
   Users,
@@ -30,14 +33,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import sprintBannerImg from '../../assets/images/radaa_sprint_banner_1797448803965.jpg';
-import undergroundBannerImg from '../../assets/images/radaa_underground_banner_1797448803392.jpg';
 import { NAIROBI_WEEKLY_RHYTHM } from '../../data/executionSeeds';
-import { DEFAULT_DASHBOARD_ORDER } from '../../data/seedData';
+import { DEFAULT_DASHBOARD_ORDER, starterDashboardBanners } from '../../data/seedData';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { ProductArea } from '../../types/growth';
 import {
-  computeSprintProgress,
+  formatNairobiDateTime,
   formatRelativeTimestamp,
   formatShortDate,
   getNairobiWeekdayIndex,
@@ -45,9 +46,12 @@ import {
   isDueWithinDays,
   isOverdue,
 } from '../../utils/dates';
+import { BannerArtworkCard } from '../dashboard/BannerArtwork';
+import { BannerManagerModal } from '../dashboard/BannerManagerModal';
 import { Modal } from '../ui/Modal';
 import {
   contentStatusTone,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   KpiTile,
@@ -82,6 +86,7 @@ export function DashboardPage() {
   const {
     state,
     latestMetrics,
+    analyticsLive,
     navigate,
     toggleTaskComplete,
     updateMetricSnapshot,
@@ -89,6 +94,7 @@ export function DashboardPage() {
     updateTargets,
   } = useGrowth();
 
+  const [bannerManagerOpen, setBannerManagerOpen] = useState(false);
   const [metricsModalOpen, setMetricsModalOpen] = useState(false);
   const [formIg, setFormIg] = useState('');
   const [formTt, setFormTt] = useState('');
@@ -165,21 +171,6 @@ export function DashboardPage() {
   };
 
   const today = getTodayISO();
-
-  const primarySprint = useMemo(
-    () => state.campaigns.find((c) => !c.isSignature && c.status !== 'Archived') ?? state.campaigns[0],
-    [state.campaigns]
-  );
-
-  const sprintProgress = useMemo(
-    () => (primarySprint ? computeSprintProgress(primarySprint.startDate, primarySprint.endDate) : null),
-    [primarySprint]
-  );
-
-  const signatureCampaigns = useMemo(
-    () => state.campaigns.filter((c) => c.isSignature),
-    [state.campaigns]
-  );
 
   const activeProjects = useMemo(
     () => state.projects.filter((p) => !p.archived && p.status !== 'Completed' && p.status !== 'Cancelled' && p.status !== 'Archived'),
@@ -282,35 +273,15 @@ export function DashboardPage() {
     return [...saved, ...missing];
   }, [state.brand.dashboardOrder]);
 
-  const bannerSlides = [
-    {
-      id: 'sprint',
-      image: sprintBannerImg,
-      title: primarySprint?.name || '14-Day Organic Growth Sprint',
-      subtitle: `Target: ${state.targets.instagram} IG · ${state.targets.tiktok} TikTok · ${state.targets.registrations} Signups`,
-      meta: sprintProgress
-        ? sprintProgress.state === 'upcoming'
-          ? `Starts ${formatShortDate(primarySprint.startDate)}`
-          : `Day ${sprintProgress.dayNumber} of ${sprintProgress.totalDays}`
-        : 'Nairobi Launch',
-      cta: 'Open Sprint',
-      onClick: () => navigate('campaigns'),
-    },
-    {
-      id: 'underground',
-      image: undergroundBannerImg,
-      title: 'Underground Vol. 1 & Experiences',
-      subtitle: `${signatureCampaigns.length} planned signature concepts across Nairobi & Kenya`,
-      meta: 'Planned Future Concept',
-      cta: 'Explore',
-      onClick: () => navigate('campaigns'),
-    },
-  ];
+  const activeBanners = useMemo(
+    () => (state.dashboardBanners ?? starterDashboardBanners).filter((b) => b.status === 'active'),
+    [state.dashboardBanners]
+  );
 
   const handleBannerScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     const idx = Math.round(el.scrollLeft / Math.max(1, el.clientWidth * 0.85));
-    setActiveSlide(Math.min(bannerSlides.length - 1, Math.max(0, idx)));
+    setActiveSlide(Math.min(Math.max(0, activeBanners.length - 1), Math.max(0, idx)));
   };
 
   const renderWidget = (id: string) => {
@@ -320,63 +291,67 @@ export function DashboardPage() {
       case 'priorities':
         return (
           <section key={id} className="space-y-4">
-            {/* Swipeable Hero Banner Carousel (matches Screenshot 1 dark promo banner) */}
+            {/* Editable Featured Cards Carousel */}
             <div>
-              <div
-                onScroll={handleBannerScroll}
-                className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-3.5 px-3.5 sm:mx-0 sm:px-0"
-              >
-                {bannerSlides.map((slide) => (
-                  <div
-                    key={slide.id}
-                    className="relative w-[88%] sm:w-[70%] lg:w-[49%] shrink-0 snap-start rounded-[18px] overflow-hidden min-h-[164px] sm:min-h-[180px] flex flex-col justify-between p-5 bg-[#111318] shadow-[0_6px_18px_rgba(17,19,24,0.1)]"
-                  >
-                    <img
-                      src={slide.image}
-                      alt={slide.title}
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
-                    <div
-                      className="absolute inset-0"
-                      style={{
-                        background:
-                          'linear-gradient(95deg, rgba(12,13,15,0.92) 0%, rgba(12,13,15,0.72) 56%, rgba(12,13,15,0.28) 100%)',
-                      }}
-                    />
-                    <div className="relative z-10 max-w-[82%]">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#FFA370]">
-                        {slide.meta}
-                      </div>
-                      <h2 className="text-lg sm:text-xl font-bold text-white leading-tight mt-1">
-                        {slide.title}
-                      </h2>
-                      <p className="text-xs text-white/80 mt-1.5 leading-snug">
-                        {slide.subtitle}
-                      </p>
-                    </div>
-                    <div className="relative z-10 mt-4">
-                      <button
-                        type="button"
-                        onClick={slide.onClick}
-                        className="h-8 px-4 rounded-full bg-white text-[#111318] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#F5F6FA] transition-colors cursor-pointer"
-                      >
-                        {slide.cta}
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+              <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-[#6A707C]">
+                  Featured ({activeBanners.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBannerManagerOpen(true)}
+                  className="min-h-[32px] px-2.5 rounded-lg bg-white border border-[#E3E6EB] hover:bg-[#F5F6FA] text-xs font-semibold text-[#111318] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--brand-accent)]" />
+                  Manage cards
+                </button>
+              </div>
+
+              {activeBanners.length === 0 ? (
+                <div className="surface-card p-5 text-center space-y-2.5">
+                  <div className="text-sm font-bold text-[#111318]">No active featured cards</div>
+                  <p className="text-xs text-[#6A707C]">
+                    Add a custom card or activate your saved cards from the Featured Cards manager.
+                  </p>
+                  <div>
+                    <SecondaryButton onClick={() => setBannerManagerOpen(true)}>
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      Manage featured cards
+                    </SecondaryButton>
                   </div>
-                ))}
-              </div>
-              <div className="flex items-center justify-center gap-1.5 mt-2.5 lg:hidden">
-                {bannerSlides.map((s, i) => (
-                  <span
-                    key={s.id}
-                    className={`h-1.5 rounded-full transition-all ${
-                      activeSlide === i ? 'w-5 bg-[var(--brand-accent)]' : 'w-1.5 bg-[#CFD4DD]'
-                    }`}
-                  />
-                ))}
-              </div>
+                </div>
+              ) : (
+                <>
+                  <div
+                    onScroll={handleBannerScroll}
+                    className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-3.5 px-3.5 sm:mx-0 sm:px-0"
+                  >
+                    {activeBanners.map((banner) => (
+                      <div
+                        key={banner.id}
+                        className="w-[88%] sm:w-[70%] lg:w-[49%] shrink-0 snap-start"
+                      >
+                        <BannerArtworkCard
+                          banner={banner}
+                          onClick={() => navigate(banner.destinationSection)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  {activeBanners.length > 1 && (
+                    <div className="flex items-center justify-center gap-1.5 mt-2.5 lg:hidden">
+                      {activeBanners.map((b, i) => (
+                        <span
+                          key={b.id}
+                          className={`h-1.5 rounded-full transition-all ${
+                            activeSlide === i ? 'w-5 bg-[var(--brand-accent)]' : 'w-1.5 bg-[#CFD4DD]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             {/* 4 Circular Quick Action Icons (exact Screenshot 1 row) */}
@@ -439,6 +414,143 @@ export function DashboardPage() {
             })()}
           </section>
         );
+
+      case 'analyticsPreview': {
+        const igReport = analyticsLive.payload?.sources?.instagram;
+        const ttReport = analyticsLive.payload?.sources?.tiktok_organic;
+        const formatLiveCell = (val?: { status: string; value: number | null }) => {
+          if (!analyticsLive.hasToken) return 'Locked';
+          if (!val) return 'Not synced';
+          if (val.status === 'value' && val.value !== null) return val.value.toLocaleString();
+          if (val.status === 'zero') return '0';
+          return 'Unavailable';
+        };
+
+        return (
+          <section key={id} className="surface-card p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[var(--brand-accent)] shrink-0" />
+                  <h2 className="text-[17px] font-bold text-[#111318] truncate">
+                    Insights &amp; Analytics
+                  </h2>
+                </div>
+                <p className="text-xs text-[#6A707C] mt-0.5 truncate">
+                  {analyticsLive.hasToken && analyticsLive.payload
+                    ? `Live Windsor (${analyticsLive.period.toUpperCase()}) synced ${formatNairobiDateTime(analyticsLive.payload.fetchedAt)}`
+                    : 'Live Instagram & TikTok (Windsor.ai) · Separate from manual logs'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {analyticsLive.hasToken && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void analyticsLive.fetchLive();
+                    }}
+                    disabled={analyticsLive.loading}
+                    aria-label="Refresh live analytics"
+                    className="w-9 h-9 rounded-lg border border-[#E3E6EB] bg-white hover:bg-[#F5F6FA] flex items-center justify-center text-[#111318] cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-4 h-4 ${analyticsLive.loading ? 'animate-spin' : ''}`}
+                    />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate('analytics')}
+                  className="min-h-[36px] px-3 rounded-lg bg-[var(--brand-accent-soft)] text-[var(--brand-accent)] text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  Open Insights
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Live Windsor Strip */}
+            <div className="rounded-xl bg-[#F8F9FA] border border-[#ECEEF2] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-[#111318]">Live connected social</span>
+                <span
+                  className={`font-semibold ${
+                    analyticsLive.hasToken && !analyticsLive.error
+                      ? 'text-[#15803D]'
+                      : analyticsLive.error
+                        ? 'text-[#B91C1C]'
+                        : 'text-[#6A707C]'
+                  }`}
+                >
+                  {analyticsLive.hasToken
+                    ? analyticsLive.error
+                      ? 'Attention needed'
+                      : 'Unlocked'
+                    : 'Locked'}
+                </span>
+              </div>
+
+              {!analyticsLive.hasToken ? (
+                <div className="flex items-center justify-between gap-3 text-xs text-[#6A707C]">
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <Lock className="w-3.5 h-3.5 text-[var(--brand-accent)] shrink-0" />
+                    <span className="truncate">
+                      Unlock with founder token in Insights to load @radaa_app &amp; @radaa.
+                    </span>
+                  </span>
+                </div>
+              ) : analyticsLive.error && !analyticsLive.payload ? (
+                <div className="text-xs text-[#B91C1C]">{analyticsLive.error}</div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
+                    <div className="text-[10px] text-[#6A707C]">IG @radaa_app</div>
+                    <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
+                      {formatLiveCell(igReport?.metrics?.followers_count)}
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
+                    <div className="text-[10px] text-[#6A707C]">IG Views ({analyticsLive.period})</div>
+                    <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
+                      {formatLiveCell(igReport?.metrics?.views)}
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
+                    <div className="text-[10px] text-[#6A707C]">TikTok @radaa</div>
+                    <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
+                      {formatLiveCell(ttReport?.metrics?.total_followers_count)}
+                    </div>
+                  </div>
+                  <div className="bg-white rounded-lg border border-[#E6E8EE] px-2.5 py-2">
+                    <div className="text-[10px] text-[#6A707C]">TT Video views</div>
+                    <div className="text-sm font-bold font-mono-num text-[#111318] mt-0.5">
+                      {formatLiveCell(ttReport?.metrics?.video_views)}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Separate Manual Baseline Summary */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6A707C] px-0.5">
+              <span>
+                Manual snapshot ({formatShortDate(latestMetrics.date)}):{' '}
+                <strong className="text-[#111318] font-mono-num">
+                  {latestMetrics.instagramFollowers} IG · {latestMetrics.tiktokFollowers} TT ·{' '}
+                  {latestMetrics.appRegistrations} Signups
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={openMetricsEditor}
+                className="font-semibold text-[var(--brand-accent)] hover:underline cursor-pointer"
+              >
+                Update manual log
+              </button>
+            </div>
+          </section>
+        );
+      }
 
       case 'operations':
         return (
@@ -1055,70 +1167,146 @@ export function DashboardPage() {
       <Modal
         open={metricsModalOpen}
         onClose={() => setMetricsModalOpen(false)}
-        title="Update growth metrics"
-        subtitle="Record current numbers and adjust 30 Dec 2026 sprint targets."
+        title="Log growth snapshot"
+        subtitle="Manual baseline kept separate from live Windsor metrics."
+        footer={
+          <>
+            <SecondaryButton onClick={() => setMetricsModalOpen(false)}>Cancel</SecondaryButton>
+            <PrimaryButton type="submit" form="dash-metrics-form">
+              Save metrics
+            </PrimaryButton>
+          </>
+        }
       >
-        <form onSubmit={handleSaveMetrics} className="space-y-4">
-          <div>
-            <FieldLabel htmlFor="qm-date" required>Snapshot date</FieldLabel>
-            <input
-              id="qm-date"
-              type="date"
-              value={metricsDate}
-              onChange={(e) => setMetricsDate(e.target.value)}
-              className={inputClass}
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <FieldLabel htmlFor="qm-ig">Instagram followers</FieldLabel>
-              <input id="qm-ig" type="number" min="0" value={formIg} onChange={(e) => setFormIg(e.target.value)} className={inputClass} />
+        <form id="dash-metrics-form" onSubmit={handleSaveMetrics} className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="col-span-2 sm:col-span-1">
+              <FieldLabel htmlFor="qm-date" required>
+                Snapshot date
+              </FieldLabel>
+              <input
+                id="qm-date"
+                type="date"
+                value={metricsDate}
+                onChange={(e) => setMetricsDate(e.target.value)}
+                className={inputClass}
+                required
+              />
             </div>
             <div>
-              <FieldLabel htmlFor="qm-tig">IG target (30 Dec)</FieldLabel>
-              <input id="qm-tig" type="number" min="0" value={formTargetIg} onChange={(e) => setFormTargetIg(e.target.value)} className={inputClass} />
+              <FieldLabel htmlFor="qm-ig">Instagram</FieldLabel>
+              <input
+                id="qm-ig"
+                type="number"
+                min="0"
+                value={formIg}
+                onChange={(e) => setFormIg(e.target.value)}
+                className={inputClass}
+              />
             </div>
             <div>
-              <FieldLabel htmlFor="qm-tt">TikTok followers</FieldLabel>
-              <input id="qm-tt" type="number" min="0" value={formTt} onChange={(e) => setFormTt(e.target.value)} className={inputClass} />
-            </div>
-            <div>
-              <FieldLabel htmlFor="qm-ttt">TikTok target (30 Dec)</FieldLabel>
-              <input id="qm-ttt" type="number" min="0" value={formTargetTt} onChange={(e) => setFormTargetTt(e.target.value)} className={inputClass} />
+              <FieldLabel htmlFor="qm-tt">TikTok</FieldLabel>
+              <input
+                id="qm-tt"
+                type="number"
+                min="0"
+                value={formTt}
+                onChange={(e) => setFormTt(e.target.value)}
+                className={inputClass}
+              />
             </div>
             <div>
               <FieldLabel htmlFor="qm-x">X followers</FieldLabel>
-              <input id="qm-x" type="number" min="0" value={formX} onChange={(e) => setFormX(e.target.value)} className={inputClass} />
+              <input
+                id="qm-x"
+                type="number"
+                min="0"
+                value={formX}
+                onChange={(e) => setFormX(e.target.value)}
+                className={inputClass}
+              />
             </div>
             <div>
-              <FieldLabel htmlFor="qm-tx">X target (30 Dec)</FieldLabel>
-              <input id="qm-tx" type="number" min="0" value={formTargetX} onChange={(e) => setFormTargetX(e.target.value)} className={inputClass} />
-            </div>
-            <div>
-              <FieldLabel htmlFor="qm-reg">App registrations</FieldLabel>
-              <input id="qm-reg" type="number" min="0" value={formReg} onChange={(e) => setFormReg(e.target.value)} className={inputClass} />
-            </div>
-            <div>
-              <FieldLabel htmlFor="qm-treg">Reg. target (30 Dec)</FieldLabel>
-              <input id="qm-treg" type="number" min="0" value={formTargetReg} onChange={(e) => setFormTargetReg(e.target.value)} className={inputClass} />
+              <FieldLabel htmlFor="qm-reg">App signups</FieldLabel>
+              <input
+                id="qm-reg"
+                type="number"
+                min="0"
+                value={formReg}
+                onChange={(e) => setFormReg(e.target.value)}
+                className={inputClass}
+              />
             </div>
           </div>
 
-          <div>
-            <FieldLabel htmlFor="qm-mau">Monthly Active Users (MAU)</FieldLabel>
-            <input id="qm-mau" type="number" min="0" value={formMau} onChange={(e) => setFormMau(e.target.value)} className={inputClass} />
-          </div>
+          <ExpandableDetails label="Add details" hint="MAU & 30 Dec targets">
+            <div>
+              <FieldLabel htmlFor="qm-mau">Monthly Active Users (MAU)</FieldLabel>
+              <input
+                id="qm-mau"
+                type="number"
+                min="0"
+                value={formMau}
+                onChange={(e) => setFormMau(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <FieldLabel htmlFor="qm-tig">IG target (30 Dec)</FieldLabel>
+                <input
+                  id="qm-tig"
+                  type="number"
+                  min="0"
+                  value={formTargetIg}
+                  onChange={(e) => setFormTargetIg(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="qm-ttt">TikTok target (30 Dec)</FieldLabel>
+                <input
+                  id="qm-ttt"
+                  type="number"
+                  min="0"
+                  value={formTargetTt}
+                  onChange={(e) => setFormTargetTt(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="qm-tx">X target (30 Dec)</FieldLabel>
+                <input
+                  id="qm-tx"
+                  type="number"
+                  min="0"
+                  value={formTargetX}
+                  onChange={(e) => setFormTargetX(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <FieldLabel htmlFor="qm-treg">Signups target (30 Dec)</FieldLabel>
+                <input
+                  id="qm-treg"
+                  type="number"
+                  min="0"
+                  value={formTargetReg}
+                  onChange={(e) => setFormTargetReg(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          </ExpandableDetails>
 
           {metricsError && <p className="text-xs font-medium text-red-600">{metricsError}</p>}
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#ECEEF2]">
-            <SecondaryButton onClick={() => setMetricsModalOpen(false)}>Cancel</SecondaryButton>
-            <PrimaryButton type="submit">Save metrics</PrimaryButton>
-          </div>
         </form>
       </Modal>
+
+      <BannerManagerModal
+        open={bannerManagerOpen}
+        onClose={() => setBannerManagerOpen(false)}
+      />
     </div>
   );
 }

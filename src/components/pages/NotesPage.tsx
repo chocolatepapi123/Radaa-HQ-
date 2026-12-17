@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Archive, Check, CheckSquare, Edit3, ExternalLink, FileText, Pin, Plus, Search, Trash2 } from 'lucide-react';
 import { WEEKLY_REVIEW_QUESTIONS } from '../../data/executionSeeds';
 import { useGrowth } from '../../store/useGrowthStore';
@@ -8,6 +8,7 @@ import { AttachmentField, AttachmentStrip } from '../ui/AttachmentField';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   EmptyState,
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   PageHeader,
@@ -51,8 +52,6 @@ export function NotesPage() {
     deleteLink,
     updateFounderRoutine,
     toggleTaskComplete,
-    quickCreate,
-    clearQuickCreate,
   } = useGrowth();
 
   const [tab, setTab] = useState<WorkspaceTab>('cadence');
@@ -102,14 +101,6 @@ export function NotesPage() {
     setNoteModal({ open: true, editing: null });
   };
 
-  useEffect(() => {
-    if (quickCreate === 'note') {
-      setTab('notes');
-      openNoteCreate();
-      clearQuickCreate();
-    }
-  }, [quickCreate, clearQuickCreate]);
-
   const openNoteEdit = (n: FounderNote) => {
     setNTitle(n.title);
     setNCat(n.category);
@@ -121,11 +112,16 @@ export function NotesPage() {
 
   const saveNote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nTitle.trim() && !nBody.trim() && nAttachments.length === 0) return;
+    const cleanTitle = nTitle.trim();
+    const cleanBody = nBody.trim();
+    if (!cleanTitle && !cleanBody && nAttachments.length === 0) return;
+    const derivedTitle =
+      cleanTitle ||
+      (cleanBody ? cleanBody.split('\n')[0].slice(0, 64) : nAttachments[0]?.name ?? 'Untitled note');
     const payload = {
-      title: nTitle.trim() || 'Untitled note',
+      title: derivedTitle,
       category: nCat,
-      body: nBody.trim(),
+      body: cleanBody,
       attachments: nAttachments.length > 0 ? nAttachments : undefined,
       pinned: nPinned,
       archived: noteModal.editing?.archived ?? false,
@@ -137,8 +133,16 @@ export function NotesPage() {
 
   const saveDecision = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!dTitle.trim()) return;
-    addDecision({ date: getTodayISO(), title: dTitle.trim(), context: dContext.trim(), decision: dDecision.trim(), impact: dImpact, status: 'Decided' });
+    const cleanTitle = dTitle.trim();
+    if (!cleanTitle) return;
+    addDecision({
+      date: getTodayISO(),
+      title: cleanTitle,
+      context: dContext.trim(),
+      decision: dDecision.trim() || cleanTitle,
+      impact: dImpact,
+      status: 'Decided',
+    });
     setDTitle('');
     setDContext('');
     setDDecision('');
@@ -536,27 +540,31 @@ export function NotesPage() {
       {/* Modals */}
       <Modal open={noteModal.open} onClose={() => setNoteModal({ open: false, editing: null })} title={noteModal.editing ? 'Edit note' : 'New note'} footer={<><SecondaryButton onClick={() => setNoteModal({ open: false, editing: null })}>Cancel</SecondaryButton><PrimaryButton type="submit" form="n-form">Save</PrimaryButton></>}>
         <form id="n-form" onSubmit={saveNote} className="space-y-4">
-          <div><FieldLabel htmlFor="n-t" required>Title</FieldLabel><input id="n-t" value={nTitle} onChange={(e) => setNTitle(e.target.value)} className={inputClass} required /></div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-            <div><FieldLabel htmlFor="n-c">Category</FieldLabel><select id="n-c" value={nCat} onChange={(e) => setNCat(e.target.value as NoteCategory)} className={inputClass}>{NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-            <label className="min-h-[42px] flex items-center gap-2 text-sm font-medium cursor-pointer"><input type="checkbox" checked={nPinned} onChange={(e) => setNPinned(e.target.checked)} className="w-4 h-4 accent-[var(--brand-accent)]" /> Pin note</label>
-          </div>
-          <div><FieldLabel htmlFor="n-b">Body</FieldLabel><textarea id="n-b" value={nBody} onChange={(e) => setNBody(e.target.value)} className={`${textareaClass} min-h-[150px]`} /></div>
-          <AttachmentField
-            label="Images, whiteboards & files"
-            value={nAttachments}
-            onChange={setNAttachments}
-            category="Founder Notes"
-          />
+          <div><FieldLabel htmlFor="n-t">Title (optional if note has body)</FieldLabel><input id="n-t" value={nTitle} onChange={(e) => setNTitle(e.target.value)} placeholder="Quick title or headline..." className={inputClass} /></div>
+          <div><FieldLabel htmlFor="n-b">Body</FieldLabel><textarea id="n-b" value={nBody} onChange={(e) => setNBody(e.target.value)} placeholder="Write your note..." className={`${textareaClass} min-h-[120px]`} /></div>
+          <ExpandableDetails label="Add details" hint="Category, pin & attachments" defaultOpen={Boolean(noteModal.editing)}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div><FieldLabel htmlFor="n-c">Category</FieldLabel><select id="n-c" value={nCat} onChange={(e) => setNCat(e.target.value as NoteCategory)} className={inputClass}>{NOTE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
+              <label className="min-h-[42px] flex items-center gap-2 text-sm font-medium cursor-pointer"><input type="checkbox" checked={nPinned} onChange={(e) => setNPinned(e.target.checked)} className="w-4 h-4 accent-[var(--brand-accent)]" /> Pin note</label>
+            </div>
+            <AttachmentField
+              label="Images, whiteboards & files"
+              value={nAttachments}
+              onChange={setNAttachments}
+              category="Founder Notes"
+            />
+          </ExpandableDetails>
         </form>
       </Modal>
 
       <Modal open={decModal} onClose={() => setDecModal(false)} title="Log decision" footer={<><SecondaryButton onClick={() => setDecModal(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="d-form">Save</PrimaryButton></>}>
         <form id="d-form" onSubmit={saveDecision} className="space-y-4">
-          <div><FieldLabel htmlFor="d-t" required>Decision title</FieldLabel><input id="d-t" value={dTitle} onChange={(e) => setDTitle(e.target.value)} className={inputClass} required /></div>
-          <div><FieldLabel htmlFor="d-imp">Impact</FieldLabel><select id="d-imp" value={dImpact} onChange={(e) => setDImpact(e.target.value as DecisionLogItem['impact'])} className={inputClass}><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select></div>
-          <div><FieldLabel htmlFor="d-ctx">Context</FieldLabel><textarea id="d-ctx" value={dContext} onChange={(e) => setDContext(e.target.value)} className={textareaClass} /></div>
-          <div><FieldLabel htmlFor="d-dec" required>Decision made</FieldLabel><textarea id="d-dec" value={dDecision} onChange={(e) => setDDecision(e.target.value)} className={textareaClass} required /></div>
+          <div><FieldLabel htmlFor="d-t" required>Decision title</FieldLabel><input id="d-t" value={dTitle} onChange={(e) => setDTitle(e.target.value)} placeholder="What was decided?" className={inputClass} required /></div>
+          <ExpandableDetails label="Add details" hint="Decision details, context & impact">
+            <div><FieldLabel htmlFor="d-imp">Impact</FieldLabel><select id="d-imp" value={dImpact} onChange={(e) => setDImpact(e.target.value as DecisionLogItem['impact'])} className={inputClass}><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option></select></div>
+            <div><FieldLabel htmlFor="d-ctx">Context (optional)</FieldLabel><textarea id="d-ctx" value={dContext} onChange={(e) => setDContext(e.target.value)} className={textareaClass} /></div>
+            <div><FieldLabel htmlFor="d-dec">Decision made (optional)</FieldLabel><textarea id="d-dec" value={dDecision} onChange={(e) => setDDecision(e.target.value)} className={textareaClass} /></div>
+          </ExpandableDetails>
         </form>
       </Modal>
 

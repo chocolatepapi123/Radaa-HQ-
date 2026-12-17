@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Download, Edit3, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
   Bar,
@@ -12,7 +12,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useAnalyticsIntegrations } from '../../hooks/useAnalyticsIntegrations';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { MetricSnapshot } from '../../types/growth';
 import { formatShortDate, getTodayISO } from '../../utils/dates';
@@ -22,6 +21,7 @@ import { LiveAnalyticsOverview } from '../analytics/LiveAnalyticsSection';
 import { SourceDetailPanel } from '../analytics/SourceDetailPanel';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
+  ExpandableDetails,
   FieldLabel,
   inputClass,
   PageHeader,
@@ -38,17 +38,14 @@ export function AnalyticsPage() {
   const {
     state,
     latestMetrics,
+    analyticsLive: live,
     navigate,
     addMetricSnapshot,
     updateMetricSnapshot,
     deleteMetricSnapshot,
     updateTargets,
     showToast,
-    quickCreate,
-    clearQuickCreate,
   } = useGrowth();
-
-  const live = useAnalyticsIntegrations();
 
   const [activeTab, setActiveTab] = useState<AnalyticsTab>('overview');
   const [detailSource, setDetailSource] = useState<DetailSource>('instagram');
@@ -114,14 +111,6 @@ export function AnalyticsPage() {
     setNotes('');
     setModalOpen(true);
   };
-
-  useEffect(() => {
-    if (quickCreate === 'metric') {
-      openCreate();
-      clearQuickCreate();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quickCreate]);
 
   const openEdit = (snap: MetricSnapshot) => {
     setEditing(snap);
@@ -586,44 +575,43 @@ export function AnalyticsPage() {
         </>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit metric entry' : 'Log metrics entry'} maxWidth="xl" footer={<><SecondaryButton onClick={() => setModalOpen(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="an-form">Save</PrimaryButton></>}>
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit metric entry' : 'Log metrics entry'} subtitle="Manual baseline log kept separate from live Windsor metrics." maxWidth="xl" footer={<><SecondaryButton onClick={() => setModalOpen(false)}>Cancel</SecondaryButton><PrimaryButton type="submit" form="an-form">Save</PrimaryButton></>}>
         <form id="an-form" onSubmit={handleSaveEntry} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div><FieldLabel htmlFor="an-d" required>Date</FieldLabel><input id="an-d" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} required /></div>
-            <div><FieldLabel htmlFor="an-mau">Monthly Active Users (MAU)</FieldLabel><input id="an-mau" type="number" min="0" value={mau} onChange={(e) => setMau(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="col-span-2 sm:col-span-1"><FieldLabel htmlFor="an-d" required>Date</FieldLabel><input id="an-d" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} required /></div>
             <div><FieldLabel htmlFor="an-ig">Instagram</FieldLabel><input id="an-ig" type="number" min="0" value={ig} onChange={(e) => setIg(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="an-tt">TikTok</FieldLabel><input id="an-tt" type="number" min="0" value={tt} onChange={(e) => setTt(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="an-x">X followers</FieldLabel><input id="an-x" type="number" min="0" value={x} onChange={(e) => setX(e.target.value)} className={inputClass} /></div>
             <div><FieldLabel htmlFor="an-reg">Registrations</FieldLabel><input id="an-reg" type="number" min="0" value={reg} onChange={(e) => setReg(e.target.value)} className={inputClass} /></div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div><FieldLabel htmlFor="an-r">Reach</FieldLabel><input id="an-r" type="number" min="0" value={reach} onChange={(e) => setReach(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="an-im">Impressions</FieldLabel><input id="an-im" type="number" min="0" value={impressions} onChange={(e) => setImpressions(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="an-e">Engagement</FieldLabel><input id="an-e" type="number" min="0" value={engagement} onChange={(e) => setEngagement(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="an-lc">Link clicks</FieldLabel><input id="an-lc" type="number" min="0" value={linkClicks} onChange={(e) => setLinkClicks(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div><FieldLabel htmlFor="an-sh">Shares</FieldLabel><input id="an-sh" type="number" min="0" value={shares} onChange={(e) => setShares(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="an-sv">Saves</FieldLabel><input id="an-sv" type="number" min="0" value={saves} onChange={(e) => setSaves(e.target.value)} className={inputClass} /></div>
-            <div><FieldLabel htmlFor="an-pv">Profile visits</FieldLabel><input id="an-pv" type="number" min="0" value={profileVisits} onChange={(e) => setProfileVisits(e.target.value)} className={inputClass} /></div>
-          </div>
-          <div className="pt-2 border-t border-[#ECEEF2] space-y-3">
-            <div className="text-xs font-bold text-[#0C0D0F]">Activation, Retention &amp; Supply Telemetry (leave blank if Unknown)</div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div><FieldLabel htmlFor="an-fa">First meaningful actions</FieldLabel><input id="an-fa" type="number" min="0" placeholder="Unknown" value={firstMeaningfulActions} onChange={(e) => setFirstMeaningfulActions(e.target.value)} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="an-r7">7-day returning</FieldLabel><input id="an-r7" type="number" min="0" placeholder="Unknown" value={returning7d} onChange={(e) => setReturning7d(e.target.value)} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="an-r30">30-day returning</FieldLabel><input id="an-r30" type="number" min="0" placeholder="Unknown" value={returning30d} onChange={(e) => setReturning30d(e.target.value)} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="an-rf">Referrals</FieldLabel><input id="an-rf" type="number" min="0" placeholder="Unknown" value={referralsCount} onChange={(e) => setReferralsCount(e.target.value)} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="an-ev">Fresh events live</FieldLabel><input id="an-ev" type="number" min="0" placeholder="Unknown" value={freshEventsCount} onChange={(e) => setFreshEventsCount(e.target.value)} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="an-sp">Active spots live</FieldLabel><input id="an-sp" type="number" min="0" placeholder="Unknown" value={activeSpotsCount} onChange={(e) => setActiveSpotsCount(e.target.value)} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="an-rd">Radas created</FieldLabel><input id="an-rd" type="number" min="0" placeholder="Unknown" value={radasCreated} onChange={(e) => setRadasCreated(e.target.value)} className={inputClass} /></div>
-              <div><FieldLabel htmlFor="an-ot">Outings created</FieldLabel><input id="an-ot" type="number" min="0" placeholder="Unknown" value={outingsCreated} onChange={(e) => setOutingsCreated(e.target.value)} className={inputClass} /></div>
+
+          <ExpandableDetails label="Add details" hint="MAU, reach, telemetry & notes" defaultOpen={Boolean(editing)}>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div><FieldLabel htmlFor="an-mau">Monthly Active Users (MAU)</FieldLabel><input id="an-mau" type="number" min="0" value={mau} onChange={(e) => setMau(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-r">Reach</FieldLabel><input id="an-r" type="number" min="0" value={reach} onChange={(e) => setReach(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-im">Impressions</FieldLabel><input id="an-im" type="number" min="0" value={impressions} onChange={(e) => setImpressions(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-e">Engagement</FieldLabel><input id="an-e" type="number" min="0" value={engagement} onChange={(e) => setEngagement(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-lc">Link clicks</FieldLabel><input id="an-lc" type="number" min="0" value={linkClicks} onChange={(e) => setLinkClicks(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-sh">Shares</FieldLabel><input id="an-sh" type="number" min="0" value={shares} onChange={(e) => setShares(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-sv">Saves</FieldLabel><input id="an-sv" type="number" min="0" value={saves} onChange={(e) => setSaves(e.target.value)} className={inputClass} /></div>
+              <div><FieldLabel htmlFor="an-pv">Profile visits</FieldLabel><input id="an-pv" type="number" min="0" value={profileVisits} onChange={(e) => setProfileVisits(e.target.value)} className={inputClass} /></div>
             </div>
-            <div><FieldLabel htmlFor="an-tr">Traffic &amp; source breakdown note</FieldLabel><input id="an-tr" value={trafficSourcesNote} onChange={(e) => setTrafficSourcesNote(e.target.value)} placeholder="e.g. IG bio clicks vs TikTok profile visits vs WhatsApp forwards" className={inputClass} /></div>
-          </div>
-          <div><FieldLabel htmlFor="an-n">Notes</FieldLabel><textarea id="an-n" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} /></div>
+            <div className="pt-2 border-t border-[#ECEEF2] space-y-3">
+              <div className="text-xs font-bold text-[#0C0D0F]">Activation, Retention &amp; Supply Telemetry (leave blank if Unknown)</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div><FieldLabel htmlFor="an-fa">First meaningful actions</FieldLabel><input id="an-fa" type="number" min="0" placeholder="Unknown" value={firstMeaningfulActions} onChange={(e) => setFirstMeaningfulActions(e.target.value)} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="an-r7">7-day returning</FieldLabel><input id="an-r7" type="number" min="0" placeholder="Unknown" value={returning7d} onChange={(e) => setReturning7d(e.target.value)} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="an-r30">30-day returning</FieldLabel><input id="an-r30" type="number" min="0" placeholder="Unknown" value={returning30d} onChange={(e) => setReturning30d(e.target.value)} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="an-rf">Referrals</FieldLabel><input id="an-rf" type="number" min="0" placeholder="Unknown" value={referralsCount} onChange={(e) => setReferralsCount(e.target.value)} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="an-ev">Fresh events live</FieldLabel><input id="an-ev" type="number" min="0" placeholder="Unknown" value={freshEventsCount} onChange={(e) => setFreshEventsCount(e.target.value)} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="an-sp">Active spots live</FieldLabel><input id="an-sp" type="number" min="0" placeholder="Unknown" value={activeSpotsCount} onChange={(e) => setActiveSpotsCount(e.target.value)} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="an-rd">Radas created</FieldLabel><input id="an-rd" type="number" min="0" placeholder="Unknown" value={radasCreated} onChange={(e) => setRadasCreated(e.target.value)} className={inputClass} /></div>
+                <div><FieldLabel htmlFor="an-ot">Outings created</FieldLabel><input id="an-ot" type="number" min="0" placeholder="Unknown" value={outingsCreated} onChange={(e) => setOutingsCreated(e.target.value)} className={inputClass} /></div>
+              </div>
+              <div><FieldLabel htmlFor="an-tr">Traffic &amp; source breakdown note</FieldLabel><input id="an-tr" value={trafficSourcesNote} onChange={(e) => setTrafficSourcesNote(e.target.value)} placeholder="e.g. IG bio clicks vs TikTok profile visits vs WhatsApp forwards" className={inputClass} /></div>
+            </div>
+            <div><FieldLabel htmlFor="an-n">Notes</FieldLabel><textarea id="an-n" value={notes} onChange={(e) => setNotes(e.target.value)} className={textareaClass} /></div>
+          </ExpandableDetails>
         </form>
       </Modal>
 
