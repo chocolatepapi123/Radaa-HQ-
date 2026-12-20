@@ -45,8 +45,8 @@ function MetricDisplayCell({
   let valueClass = 'text-[#626975] text-sm font-medium';
 
   if (locked) {
-    display = 'Locked';
-    subnote = 'Unlock to load';
+    display = 'Session locked';
+    subnote = 'Shared founder gate';
   } else if (metric && typeof metric === 'object') {
     const hasNumericValue = typeof metric.value === 'number' && Number.isFinite(metric.value);
     const hasNumericDelta = typeof metric.delta === 'number' && Number.isFinite(metric.delta);
@@ -105,9 +105,9 @@ function PlatformLiveCard({
   const reportErrorText = extractOptionalAnalyticsError(report?.errorMessage);
 
   const statusInfo = locked
-    ? { label: 'Locked', tone: 'neutral' as const }
+    ? { label: 'Session locked', tone: 'neutral' as const }
     : !report
-      ? { label: 'Not synced', tone: 'neutral' as const }
+      ? { label: 'No response yet', tone: 'neutral' as const }
       : report.status === 'connected'
         ? { label: 'Live · Connected', tone: 'positive' as const }
         : report.status === 'empty'
@@ -154,7 +154,11 @@ function PlatformLiveCard({
 
       <div className="pt-3 border-t border-[#ECEEF2] flex items-center justify-between gap-2 text-xs">
         <span className="text-[#626975] font-mono-num truncate">
-          {report ? `Synced ${formatNairobiDateTime(typeof report.fetchedAt === 'string' ? report.fetchedAt : '')}` : 'Source not synced in this session'}
+          {locked
+            ? 'Unlock session to fetch this feed (does not indicate disconnect)'
+            : report
+              ? `Synced ${formatNairobiDateTime(typeof report.fetchedAt === 'string' ? report.fetchedAt : '')}`
+              : `No report returned yet — check payload.sources.${handle === '@radaa_app' ? 'instagram' : 'tiktok_organic'}`}
         </span>
         <button
           type="button"
@@ -283,8 +287,10 @@ export function LiveAnalyticsOverview({
               <div className="text-xs text-[#3F444D] space-y-1">
                 <div className="font-bold text-[#0C0D0F]">Founder Access Gate (Read-Only Live Analytics)</div>
                 <p className="text-[#626975]">
-                  Live Windsor endpoints require <span className="font-mono-num font-semibold text-[#0C0D0F]">RADAA_HQ_ACCESS_TOKEN</span>.
-                  Your token stays in browser session memory only and is cleared on page reload or Lock.
+                  <strong>Instagram (@radaa_app)</strong> and <strong>TikTok (@radaa)</strong> share this single founder-session gate via{' '}
+                  <span className="font-mono-num font-semibold text-[#0C0D0F]">RADAA_HQ_ACCESS_TOKEN</span>.
+                  A locked session only pauses live fetches — it does not mean either social account is disconnected.
+                  Your token stays in React session memory only and is cleared on page reload or Lock.
                 </p>
               </div>
             </div>

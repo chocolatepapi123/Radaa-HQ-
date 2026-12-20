@@ -70,11 +70,11 @@ export function CommunityPage() {
   const save90d = (e: React.FormEvent) => {
     e.preventDefault();
     updateTargets90d({
-      instagram: Math.max(1, Number(tIg) || 5000),
-      tiktok: Math.max(1, Number(tTt) || 10000),
-      registrations: Math.max(1, Number(tReg) || 1000),
-      mau: Math.max(1, Number(tMau) || 300),
-      venueRelationships: Math.max(1, Number(tVen) || 20),
+      instagram: Math.max(1, Number(tIg) || 100),
+      tiktok: Math.max(1, Number(tTt) || 150),
+      registrations: Math.max(1, Number(tReg) || 100),
+      mau: Math.max(1, Number(tMau) || 40),
+      venueRelationships: Math.max(1, Number(tVen) || 10),
       currentMau: Math.max(0, Number(cMau) || 0),
       currentVenueRelationships: Math.max(0, Number(cVen) || 0),
       firstMeaningfulActions: Math.max(0, Number(tFirstAction) || 0),

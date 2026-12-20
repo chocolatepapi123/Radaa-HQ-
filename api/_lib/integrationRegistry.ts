@@ -128,12 +128,12 @@ export function buildIntegrationSlots(opts: {
       provider: 'Google',
       connectorId: 'googleanalytics4',
       category: 'web',
-      status: 'parked',
-      statusLabel: 'Pending · Parked',
+      status: 'pending',
+      statusLabel: 'Configured · Validation in progress',
       description:
-        'Website and landing-page sessions, referrals, and traffic attribution for radaa.app.',
+        'Existing GA4 property and code integration are in place for radaa.app; live Growth HQ sync is not yet connected.',
       setupGuidance:
-        'Parked per founder instruction. No Google tag is installed in RADAA HQ or the consumer app yet.',
+        'Validate traffic-source attribution, registration events, and conversion reporting in GA4 before connecting reporting into Growth HQ.',
     },
     {
       id: 'google_search_console',

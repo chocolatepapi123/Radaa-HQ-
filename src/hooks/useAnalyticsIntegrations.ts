@@ -30,11 +30,11 @@ export const DEFAULT_INTEGRATION_SLOTS: IntegrationSlotInfo[] = [
     accountId: '17841435685147620',
     category: 'social',
     status: 'pending',
-    statusLabel: 'Unlock to verify live feed',
+    statusLabel: 'Locked · Shared founder session',
     description:
       'Read-only live metrics for @radaa_app including follower snapshots, daily reach, views, likes, comments, and shares.',
     setupGuidance:
-      'Requires server-side WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN.',
+      'Shares the founder-session token gate with TikTok. Requires server-side WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN.',
   },
   {
     id: 'tiktok_organic',
@@ -45,11 +45,11 @@ export const DEFAULT_INTEGRATION_SLOTS: IntegrationSlotInfo[] = [
     accountId: '_000LlZ5MSgy8m6HTG471Gad0HHT8fLVE56b',
     category: 'social',
     status: 'pending',
-    statusLabel: 'Unlock to verify live feed',
+    statusLabel: 'Locked · Shared founder session',
     description:
       'Read-only live metrics for @radaa including total follower snapshot, video views, likes, comments, shares, and profile views.',
     setupGuidance:
-      'Requires server-side WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN.',
+      'Shares the founder-session token gate with Instagram. Requires server-side WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN.',
   },
   {
     id: 'facebook_page',
@@ -82,12 +82,12 @@ export const DEFAULT_INTEGRATION_SLOTS: IntegrationSlotInfo[] = [
     provider: 'Google',
     connectorId: 'googleanalytics4',
     category: 'web',
-    status: 'parked',
-    statusLabel: 'Pending · Parked',
+    status: 'pending',
+    statusLabel: 'Configured · Validation in progress',
     description:
-      'Website sessions, traffic sources, and web conversions for radaa.app.',
+      'Existing GA4 property and code integration are in place for radaa.app; live Growth HQ sync is not yet connected.',
     setupGuidance:
-      'Parked per founder instruction. No Google tag is installed in RADAA HQ or the consumer app.',
+      'Validate traffic-source attribution, registration events, and conversion reporting in GA4 before connecting reporting into Growth HQ.',
   },
   {
     id: 'google_search_console',

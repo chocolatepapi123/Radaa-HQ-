@@ -21,7 +21,8 @@ import { SecondaryButton, StatusText } from '../ui/Primitives';
 function slotStatusTone(
   status: IntegrationSlotInfo['status'],
   liveReport?: LiveSourceReport,
-  gateState?: GateState
+  gateState?: GateState,
+  statusLabel?: string
 ): { label: string; tone: 'positive' | 'accent' | 'warning' | 'danger' | 'neutral' } {
   if (liveReport) {
     if (liveReport.status === 'connected') return { label: 'Live · Connected', tone: 'positive' };
@@ -32,14 +33,14 @@ function slotStatusTone(
   if (status === 'ready') {
     return gateState === 'unlocked'
       ? { label: 'Ready · Refresh to sync', tone: 'accent' }
-      : { label: 'Configured · Locked', tone: 'neutral' };
+      : { label: 'Configured · Session locked', tone: 'neutral' };
   }
-  if (status === 'parked') return { label: 'Pending · Parked', tone: 'neutral' };
-  if (status === 'not_implemented') return { label: 'Not yet implemented', tone: 'neutral' };
+  if (status === 'parked') return { label: statusLabel || 'Pending · Parked', tone: 'neutral' };
+  if (status === 'not_implemented') return { label: statusLabel || 'Not yet implemented', tone: 'neutral' };
   if (gateState === 'key_missing' && (liveReport || status === 'pending')) {
     return { label: 'Needs WINDSOR_API_KEY', tone: 'warning' };
   }
-  return { label: 'Pending', tone: 'neutral' };
+  return { label: statusLabel || 'Pending', tone: 'neutral' };
 }
 
 export function ConnectionsPanel({
@@ -91,7 +92,7 @@ export function ConnectionsPanel({
                   ? liveSources?.tiktok_organic
                   : undefined;
 
-            const badge = slotStatusTone(slot.status, liveReport, gateState);
+            const badge = slotStatusTone(slot.status, liveReport, gateState, safeText(slot.statusLabel));
             const isWindsorLiveSlot = slot.id === 'instagram' || slot.id === 'tiktok_organic';
             const isProductSlot = slot.id === 'radaa_product_analytics';
             const liveErrorText = extractOptionalAnalyticsError(liveReport?.errorMessage);
@@ -161,14 +162,14 @@ export function ConnectionsPanel({
                   )}
                 </div>
 
-                <div className="pt-2.5 border-t border-[#ECEEF2] flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[#626975] inline-flex items-center gap-1.5 min-w-0 truncate">
+                <div className="pt-2.5 border-t border-[#ECEEF2] flex items-start justify-between gap-2 text-xs">
+                  <span className="text-[#626975] inline-flex items-start gap-1.5 min-w-0 leading-relaxed">
                     {slot.status === 'parked' ? (
-                      <PauseCircle className="w-3.5 h-3.5 shrink-0" />
+                      <PauseCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     ) : !isWindsorLiveSlot ? (
-                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     ) : null}
-                    <span className="truncate">{safeText(slot.setupGuidance)}</span>
+                    <span>{safeText(slot.setupGuidance)}</span>
                   </span>
 
                   {(isWindsorLiveSlot || isProductSlot) && (

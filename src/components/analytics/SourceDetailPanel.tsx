@@ -226,12 +226,12 @@ export function SourceDetailPanel({
         <section className="bg-white border border-[#E3E6EB] rounded-xl p-6 text-center space-y-3">
           <Lock className="w-6 h-6 text-[#626975] mx-auto" />
           <h3 className="text-base font-bold text-[#0C0D0F]">
-            {selectedSource === 'instagram' ? 'Instagram (@radaa_app)' : 'TikTok (@radaa)'} source locked
+            Founder session locked — live social feeds paused
           </h3>
-          <p className="text-xs text-[#626975] max-w-md mx-auto">
+          <p className="text-xs text-[#626975] max-w-md mx-auto leading-relaxed">
             {gateState === 'unconfigured'
-              ? 'Configure RADAA_HQ_ACCESS_TOKEN and WINDSOR_API_KEY in Vercel environment variables before unlocking live analytics.'
-              : 'Enter your founder access token in the Live Overview tab to retrieve read-only metrics from Windsor.ai.'}
+              ? 'Configure RADAA_HQ_ACCESS_TOKEN and WINDSOR_API_KEY in server environment variables before unlocking live analytics.'
+              : `Instagram (@radaa_app) and TikTok (@radaa) share the same founder-session access token gate. ${selectedSource === 'instagram' ? 'Instagram' : 'TikTok'} is not flagged as disconnected — unlock in Live Overview to fetch each source's actual response.`}
           </p>
           <div className="pt-1">
             <SecondaryButton onClick={onRequestUnlock}>Unlock in Overview</SecondaryButton>
@@ -242,10 +242,15 @@ export function SourceDetailPanel({
       {isSocial && hasToken && !activeReport && (
         <section className="bg-white border border-[#E3E6EB] rounded-xl p-6 text-center space-y-3">
           <h3 className="text-base font-bold text-[#0C0D0F]">
-            {loading ? 'Loading source metrics...' : 'Source has not synced yet'}
+            {loading
+              ? 'Loading source metrics...'
+              : `No ${selectedSource === 'instagram' ? 'Instagram' : 'TikTok'} report returned yet`}
           </h3>
-          <p className="text-xs text-[#626975]">
+          <p className="text-xs text-[#626975] max-w-lg mx-auto leading-relaxed">
             Click Refresh to query Windsor.ai for this reporting period ({period.toUpperCase()}, Africa/Nairobi).
+            If this source remains absent after unlock, inspect{' '}
+            <span className="font-mono-num text-[#0C0D0F]">payload.sources.{selectedSource}</span>, the Windsor
+            source mapping, and available connector fields.
           </p>
           <SecondaryButton onClick={onRefresh} disabled={loading}>
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
