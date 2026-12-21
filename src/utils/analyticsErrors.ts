@@ -1,5 +1,6 @@
 import type {
   AnalyticsPeriod,
+  InstagramProfileSnapshot,
   IntegrationConnectionStatus,
   IntegrationSlotInfo,
   LiveConnectorId,
@@ -9,6 +10,12 @@ import type {
   MetricAggregation,
   MetricValueStatus,
   SourcesStatusResponse,
+  WebsiteAnalyticsReport,
+  WebsiteDailyPoint,
+  WebsiteEventRow,
+  WebsiteSectionStatus,
+  WebsiteTopPageRow,
+  WebsiteTrafficSourceRow,
   WindsorAnalyticsPayload,
 } from '../types/analyticsIntegrations';
 
@@ -229,8 +236,10 @@ const VALID_METRIC_STATUSES = new Set<MetricValueStatus>([
 ]);
 const VALID_AGGREGATIONS = new Set<MetricAggregation>([
   'latest_snapshot',
+  'current_snapshot',
   'period_sum',
   'derived_sum',
+  'property_total',
 ]);
 const VALID_REPORT_STATUSES = new Set(['connected', 'empty', 'error']);
 const VALID_SLOT_STATUSES = new Set<IntegrationConnectionStatus>([
@@ -284,8 +293,27 @@ function normalizeDailyPoint(raw: unknown): LiveDailyPoint | null {
     likes: asFiniteNumberOrNull(r.likes),
     comments: asFiniteNumberOrNull(r.comments),
     shares: asFiniteNumberOrNull(r.shares),
+    totalInteractions: asFiniteNumberOrNull(r.totalInteractions),
     engagement: asFiniteNumberOrNull(r.engagement),
     profileViews: asFiniteNumberOrNull(r.profileViews),
+  };
+}
+
+function normalizeProfileSnapshot(raw: unknown): InstagramProfileSnapshot | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const status =
+    typeof r.status === 'string' && VALID_REPORT_STATUSES.has(r.status)
+      ? (r.status as InstagramProfileSnapshot['status'])
+      : 'empty';
+  return {
+    status,
+    accountName: typeof r.accountName === 'string' ? safeText(r.accountName) : null,
+    username: typeof r.username === 'string' ? safeText(r.username) : null,
+    followersCount: asFiniteNumberOrNull(r.followersCount),
+    mediaCount: asFiniteNumberOrNull(r.mediaCount),
+    fetchedAt: safeText(r.fetchedAt),
+    errorMessage: extractOptionalAnalyticsError(r.errorMessage) ?? undefined,
   };
 }
 
@@ -338,7 +366,13 @@ export function normalizeLiveSourceReport(
     status,
     fetchedAt: safeText(r.fetchedAt),
     rowsCount: typeof r.rowsCount === 'number' && Number.isFinite(r.rowsCount) ? r.rowsCount : timeseries.length,
+    dailyRowsCount:
+      typeof r.dailyRowsCount === 'number' && Number.isFinite(r.dailyRowsCount)
+        ? r.dailyRowsCount
+        : undefined,
     errorMessage,
+    insightsErrorMessage: extractOptionalAnalyticsError(r.insightsErrorMessage) ?? undefined,
+    profileSnapshot: normalizeProfileSnapshot(r.profileSnapshot),
     metrics,
     timeseries,
     availableFields: Array.isArray(r.availableFields)
@@ -428,5 +462,155 @@ export function normalizeSourcesStatus(raw: unknown): SourcesStatusResponse | nu
     windsorConfigured: Boolean(r.windsorConfigured),
     accessGateConfigured: Boolean(r.accessGateConfigured),
     slots,
+  };
+}
+
+function normalizeWebsiteSectionStatus(raw: unknown): WebsiteSectionStatus {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { status: 'empty', rowsCount: 0 };
+  }
+  const r = raw as Record<string, unknown>;
+  const status =
+    typeof r.status === 'string' && VALID_REPORT_STATUSES.has(r.status)
+      ? (r.status as WebsiteSectionStatus['status'])
+      : 'empty';
+  return {
+    status,
+    rowsCount: typeof r.rowsCount === 'number' && Number.isFinite(r.rowsCount) ? r.rowsCount : 0,
+    errorMessage: extractOptionalAnalyticsError(r.errorMessage) ?? undefined,
+  };
+}
+
+function fallbackWebsiteMetric(key: string, label: string): LiveMetricValue {
+  return {
+    key,
+    label,
+    value: null,
+    status: 'unavailable',
+    aggregation: key === 'event_count' || key === 'conversions' ? 'period_sum' : 'property_total',
+    note: 'Unavailable',
+  };
+}
+
+export function normalizeWebsiteReport(raw: unknown): WebsiteAnalyticsReport | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (r.connector !== 'googleanalytics4') return null;
+
+  const period: AnalyticsPeriod =
+    typeof r.period === 'string' && VALID_PERIODS.has(r.period as AnalyticsPeriod)
+      ? (r.period as AnalyticsPeriod)
+      : '30d';
+  const status: WebsiteAnalyticsReport['status'] =
+    typeof r.status === 'string' && VALID_REPORT_STATUSES.has(r.status)
+      ? (r.status as WebsiteAnalyticsReport['status'])
+      : 'error';
+
+  const rawRange =
+    r.availableDateRange && typeof r.availableDateRange === 'object' && !Array.isArray(r.availableDateRange)
+      ? (r.availableDateRange as Record<string, unknown>)
+      : {};
+
+  const rawTotals =
+    r.totals && typeof r.totals === 'object' && !Array.isArray(r.totals)
+      ? (r.totals as Record<string, unknown>)
+      : {};
+
+  const timeseries: WebsiteDailyPoint[] = Array.isArray(r.timeseries)
+    ? r.timeseries
+        .filter((pt): pt is Record<string, unknown> => Boolean(pt && typeof pt === 'object' && !Array.isArray(pt)))
+        .map((pt) => ({
+          date: safeText(pt.date),
+          activeUsers: asFiniteNumberOrNull(pt.activeUsers),
+          newUsers: asFiniteNumberOrNull(pt.newUsers),
+          sessions: asFiniteNumberOrNull(pt.sessions),
+          eventCount: asFiniteNumberOrNull(pt.eventCount),
+          conversions: asFiniteNumberOrNull(pt.conversions),
+        }))
+        .filter((pt) => pt.date.length > 0)
+    : [];
+
+  const trafficSources: WebsiteTrafficSourceRow[] = Array.isArray(r.trafficSources)
+    ? r.trafficSources
+        .filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object' && !Array.isArray(row)))
+        .map((row) => ({
+          sourceMedium: safeText(row.sourceMedium, '(not set)'),
+          activeUsers: asFiniteNumberOrNull(row.activeUsers),
+          newUsers: asFiniteNumberOrNull(row.newUsers),
+          sessions: asFiniteNumberOrNull(row.sessions),
+          conversions: asFiniteNumberOrNull(row.conversions),
+        }))
+    : [];
+
+  const topPages: WebsiteTopPageRow[] = Array.isArray(r.topPages)
+    ? r.topPages
+        .filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object' && !Array.isArray(row)))
+        .map((row) => ({
+          pagePath: safeText(row.pagePath, '(not set)'),
+          activeUsers: asFiniteNumberOrNull(row.activeUsers),
+          newUsers: asFiniteNumberOrNull(row.newUsers),
+          sessions: asFiniteNumberOrNull(row.sessions),
+          eventCount: asFiniteNumberOrNull(row.eventCount),
+          conversions: asFiniteNumberOrNull(row.conversions),
+        }))
+    : [];
+
+  const normalizeEvents = (arr: unknown): WebsiteEventRow[] =>
+    Array.isArray(arr)
+      ? arr
+          .filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object' && !Array.isArray(row)))
+          .map((row) => ({
+            eventName: safeText(row.eventName, '(unnamed)'),
+            eventCount: asFiniteNumberOrNull(row.eventCount),
+            conversions: asFiniteNumberOrNull(row.conversions),
+          }))
+      : [];
+
+  const events = normalizeEvents(r.events);
+  const detectedRegistrationEvents = normalizeEvents(r.detectedRegistrationEvents);
+
+  const rawStatuses =
+    r.sectionStatuses && typeof r.sectionStatuses === 'object' && !Array.isArray(r.sectionStatuses)
+      ? (r.sectionStatuses as Record<string, unknown>)
+      : {};
+
+  return {
+    ok: Boolean(r.ok ?? true),
+    connector: 'googleanalytics4',
+    propertyName: safeText(r.propertyName, 'Radaa Website (GA4)'),
+    propertyId: safeText(r.propertyId, '570771466'),
+    linkId: safeText(r.linkId, 'link_6b2364652b7081918daeac8eb8c90b3c'),
+    period,
+    timezone: 'Africa/Nairobi',
+    dateFrom: safeText(r.dateFrom),
+    dateTo: safeText(r.dateTo),
+    fetchedAt: safeText(r.fetchedAt),
+    status,
+    errorMessage: extractOptionalAnalyticsError(r.errorMessage) ?? undefined,
+    availableDateRange: {
+      firstDate: typeof rawRange.firstDate === 'string' && rawRange.firstDate ? safeText(rawRange.firstDate) : null,
+      lastDate: typeof rawRange.lastDate === 'string' && rawRange.lastDate ? safeText(rawRange.lastDate) : null,
+      daysCount: typeof rawRange.daysCount === 'number' && Number.isFinite(rawRange.daysCount) ? rawRange.daysCount : timeseries.length,
+    },
+    totals: {
+      activeUsers: normalizeMetricValue('active_users', rawTotals.activeUsers) ?? fallbackWebsiteMetric('active_users', 'Active users'),
+      newUsers: normalizeMetricValue('newusers', rawTotals.newUsers) ?? fallbackWebsiteMetric('newusers', 'New users'),
+      sessions: normalizeMetricValue('sessions', rawTotals.sessions) ?? fallbackWebsiteMetric('sessions', 'Sessions'),
+      eventCount: normalizeMetricValue('event_count', rawTotals.eventCount) ?? fallbackWebsiteMetric('event_count', 'Event count'),
+      conversions: normalizeMetricValue('conversions', rawTotals.conversions) ?? fallbackWebsiteMetric('conversions', 'Key events / conversions'),
+    },
+    timeseries,
+    trafficSources,
+    topPages,
+    events,
+    registrationsVerified: Boolean(r.registrationsVerified) && detectedRegistrationEvents.length > 0,
+    detectedRegistrationEvents,
+    sectionStatuses: {
+      totals: normalizeWebsiteSectionStatus(rawStatuses.totals),
+      daily: normalizeWebsiteSectionStatus(rawStatuses.daily),
+      sources: normalizeWebsiteSectionStatus(rawStatuses.sources),
+      pages: normalizeWebsiteSectionStatus(rawStatuses.pages),
+      events: normalizeWebsiteSectionStatus(rawStatuses.events),
+    },
   };
 }

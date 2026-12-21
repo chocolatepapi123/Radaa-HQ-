@@ -104,12 +104,17 @@ function PlatformLiveCard({
 
   const reportErrorText = extractOptionalAnalyticsError(report?.errorMessage);
 
+  const hasProfileSnapshot = Boolean(report?.profileSnapshot?.status === 'connected');
+  const dailyRows = typeof report?.dailyRowsCount === 'number' ? report.dailyRowsCount : report?.timeseries?.length ?? 0;
+
   const statusInfo = locked
     ? { label: 'Session locked', tone: 'neutral' as const }
     : !report
       ? { label: 'No response yet', tone: 'neutral' as const }
       : report.status === 'connected'
-        ? { label: 'Live · Connected', tone: 'positive' as const }
+        ? hasProfileSnapshot && dailyRows === 0
+          ? { label: 'Profile live · 0 daily rows', tone: 'warning' as const }
+          : { label: 'Live · Connected', tone: 'positive' as const }
         : report.status === 'empty'
           ? { label: 'Connected · 0 rows', tone: 'warning' as const }
           : { label: 'API Error', tone: 'danger' as const };
@@ -287,9 +292,9 @@ export function LiveAnalyticsOverview({
               <div className="text-xs text-[#3F444D] space-y-1">
                 <div className="font-bold text-[#0C0D0F]">Founder Access Gate (Read-Only Live Analytics)</div>
                 <p className="text-[#626975]">
-                  <strong>Instagram (@radaa_app)</strong> and <strong>TikTok (@radaa)</strong> share this single founder-session gate via{' '}
+                  <strong>Instagram (@radaa_app)</strong>, <strong>TikTok (@radaa)</strong>, and <strong>Website GA4 (570771466)</strong> share this single founder-session gate via{' '}
                   <span className="font-mono-num font-semibold text-[#0C0D0F]">RADAA_HQ_ACCESS_TOKEN</span>.
-                  A locked session only pauses live fetches — it does not mean either social account is disconnected.
+                  A locked session only pauses live fetches — it does not mean any source is disconnected.
                   Your token stays in React session memory only and is cleared on page reload or Lock.
                 </p>
               </div>
@@ -349,10 +354,10 @@ export function LiveAnalyticsOverview({
           locked={!hasToken}
           onInspect={() => onOpenSourceDetail('instagram')}
           fields={[
-            { key: 'followers_count', label: 'Followers', tag: 'Snapshot' },
-            { key: 'reach_1d', label: 'Daily reach (sum)', tag: 'Period sum' },
+            { key: 'followers_count', label: 'Followers', tag: 'Current snapshot' },
+            { key: 'reach_1d', label: 'Daily reach (sum)', tag: 'Sum of daily reach' },
             { key: 'views', label: 'Views', tag: 'Period sum' },
-            { key: 'engagement', label: 'Engagement', tag: 'Likes+Comm+Shares' },
+            { key: 'total_interactions', label: 'Total interactions', tag: 'Period sum' },
             { key: 'likes', label: 'Likes', tag: 'Period sum' },
             { key: 'shares', label: 'Shares', tag: 'Period sum' },
           ]}

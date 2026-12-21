@@ -125,15 +125,19 @@ export function buildIntegrationSlots(opts: {
     {
       id: 'google_analytics_4',
       name: 'Google Analytics 4',
-      provider: 'Google',
+      provider: 'Windsor.ai · Google',
       connectorId: 'googleanalytics4',
+      accountName: 'radaa.app',
+      accountId: '570771466',
       category: 'web',
-      status: 'pending',
-      statusLabel: 'Configured · Validation in progress',
+      status: socialStatus,
+      statusLabel: readyLabel,
       description:
-        'Existing GA4 property and code integration are in place for radaa.app; live Growth HQ sync is not yet connected.',
+        'Live read-only website metrics for radaa.app (property 570771466): active users, new users, sessions, traffic sources, top pages, events, and conversions.',
       setupGuidance:
-        'Validate traffic-source attribution, registration events, and conversion reporting in GA4 before connecting reporting into Growth HQ.',
+        opts.windsorConfigured && opts.accessGateConfigured
+          ? 'Connected via server-side Windsor proxy (link_6b2364652b7081918daeac8eb8c90b3c). Uses separate aggregate & breakdown queries.'
+          : 'Configure WINDSOR_API_KEY and RADAA_HQ_ACCESS_TOKEN in server environment variables.',
     },
     {
       id: 'google_search_console',

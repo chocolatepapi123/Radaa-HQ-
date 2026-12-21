@@ -19,6 +19,7 @@ import { downloadCsv } from '../../utils/exportCsv';
 import { ConnectionsPanel } from '../analytics/ConnectionsPanel';
 import { LiveAnalyticsOverview } from '../analytics/LiveAnalyticsSection';
 import { SourceDetailPanel } from '../analytics/SourceDetailPanel';
+import { WebsiteAnalyticsSection } from '../analytics/WebsiteAnalyticsSection';
 import { ConfirmDialog, Modal } from '../ui/Modal';
 import {
   ExpandableDetails,
@@ -31,7 +32,7 @@ import {
   textareaClass,
 } from '../ui/Primitives';
 
-type AnalyticsTab = 'overview' | 'sources' | 'connections';
+type AnalyticsTab = 'overview' | 'website' | 'sources' | 'connections';
 type DetailSource = 'instagram' | 'tiktok_organic' | 'radaa_product';
 
 export function AnalyticsPage() {
@@ -244,6 +245,7 @@ export function AnalyticsPage() {
           {(
             [
               { id: 'overview', label: 'Overview' },
+              { id: 'website', label: 'Website (GA4)' },
               { id: 'sources', label: 'Source Details' },
               { id: 'connections', label: `Connections (${live.slots.length})` },
             ] as const
@@ -289,10 +291,29 @@ export function AnalyticsPage() {
         />
       )}
 
+      {activeTab === 'website' && (
+        <WebsiteAnalyticsSection
+          period={live.period}
+          gateState={live.gateState}
+          hasToken={live.hasToken}
+          loading={live.ga4Loading}
+          error={live.ga4Error}
+          report={live.ga4Report}
+          onChangePeriod={(p) => {
+            void live.changePeriod(p);
+          }}
+          onRefresh={() => {
+            void live.fetchLive();
+          }}
+          onRequestUnlock={() => setActiveTab('overview')}
+        />
+      )}
+
       {activeTab === 'connections' && (
         <ConnectionsPanel
           slots={live.slots}
           liveSources={live.payload?.sources}
+          ga4Report={live.ga4Report}
           gateState={live.gateState}
           loading={live.loading}
           hasToken={live.hasToken}
@@ -303,6 +324,7 @@ export function AnalyticsPage() {
             setDetailSource(target);
             setActiveTab('sources');
           }}
+          onOpenWebsite={() => setActiveTab('website')}
         />
       )}
 
@@ -328,6 +350,22 @@ export function AnalyticsPage() {
               setActiveTab('sources');
             }}
             onOpenConnections={() => setActiveTab('connections')}
+          />
+
+          <WebsiteAnalyticsSection
+            period={live.period}
+            gateState={live.gateState}
+            hasToken={live.hasToken}
+            loading={live.ga4Loading}
+            error={live.ga4Error}
+            report={live.ga4Report}
+            onChangePeriod={(p) => {
+              void live.changePeriod(p);
+            }}
+            onRefresh={() => {
+              void live.fetchLive();
+            }}
+            showPeriodControls={false}
           />
 
           <div className="pt-2 border-t border-[#E3E6EB] flex flex-wrap items-baseline justify-between gap-2">

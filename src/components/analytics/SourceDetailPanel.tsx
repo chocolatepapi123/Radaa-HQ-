@@ -331,11 +331,15 @@ export function SourceDetailPanel({
                         )}
                       </div>
                       <div className="text-[11px] text-[#626975]">
-                        {metric.aggregation === 'latest_snapshot'
-                          ? 'Snapshot (latest)'
-                          : metric.aggregation === 'derived_sum'
-                            ? 'Derived sum'
-                            : 'Period sum'}
+                        {metric.aggregation === 'current_snapshot'
+                          ? 'Current snapshot (not historical)'
+                          : metric.aggregation === 'latest_snapshot'
+                            ? 'Snapshot (latest)'
+                            : metric.aggregation === 'derived_sum'
+                              ? 'Derived sum'
+                              : metric.aggregation === 'property_total'
+                                ? 'Property total'
+                                : 'Period sum'}
                         {safeText(metric.note) ? ` · ${safeText(metric.note)}` : ''}
                       </div>
                     </div>
@@ -392,9 +396,14 @@ export function SourceDetailPanel({
                   </div>
                 ) : (
                   <div className="h-60 rounded-xl bg-[#F8F9FA] border border-[#ECEEF2] flex items-center justify-center p-6 text-center text-xs text-[#626975]">
-                    {followerChartData.length === 1
-                      ? `Single follower snapshot returned (${followerChartData[0].Followers?.toLocaleString()}). At least 2 dated snapshots are required to plot follower growth.`
-                      : 'No dated follower snapshots were returned by Windsor for this reporting window.'}
+                    {selectedSource === 'instagram'
+                      ? activeReport.profileSnapshot?.followersCount !== null &&
+                        activeReport.profileSnapshot?.followersCount !== undefined
+                        ? `Current Instagram profile snapshot: ${activeReport.profileSnapshot.followersCount.toLocaleString()} followers. Windsor queries follower counts as a current profile snapshot rather than a historical daily series.`
+                        : 'Instagram follower count is retrieved as a current profile snapshot (not historical). No snapshot was returned in this session.'
+                      : followerChartData.length === 1
+                        ? `Single follower snapshot returned (${followerChartData[0].Followers?.toLocaleString()}). At least 2 dated snapshots are required to plot follower growth.`
+                        : 'No dated follower snapshots were returned by Windsor for this reporting window.'}
                   </div>
                 )}
               </section>
@@ -417,14 +426,19 @@ export function SourceDetailPanel({
                   <thead>
                     <tr className="border-b border-[#E3E6EB] bg-[#F8F9FA] text-[#626975] font-semibold">
                       <th className="py-2.5 px-4">Date</th>
-                      <th className="py-2.5 px-3 text-right">Followers (snapshot)</th>
+                      {selectedSource !== 'instagram' && (
+                        <th className="py-2.5 px-3 text-right">Followers (snapshot)</th>
+                      )}
                       <th className="py-2.5 px-3 text-right">Views</th>
                       <th className="py-2.5 px-3 text-right">
                         {selectedSource === 'instagram' ? 'Reach (1d)' : 'Profile views'}
                       </th>
                       <th className="py-2.5 px-3 text-right">Likes</th>
                       <th className="py-2.5 px-3 text-right">Comments</th>
-                      <th className="py-2.5 px-4 text-right">Shares</th>
+                      <th className="py-2.5 px-3 text-right">Shares</th>
+                      {selectedSource === 'instagram' && (
+                        <th className="py-2.5 px-4 text-right">Interactions</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#ECEEF2]">
@@ -435,14 +449,19 @@ export function SourceDetailPanel({
                       return (
                         <tr key={rowDate} className="hover:bg-[#F8F9FA]">
                           <td className="py-2.5 px-4 font-mono-num text-[#0C0D0F] whitespace-nowrap">{rowDate}</td>
-                          <td className="py-2.5 px-3 text-right font-mono-num text-[#0C0D0F] font-semibold">{fmt(row.followersCount)}</td>
+                          {selectedSource !== 'instagram' && (
+                            <td className="py-2.5 px-3 text-right font-mono-num text-[#0C0D0F] font-semibold">{fmt(row.followersCount)}</td>
+                          )}
                           <td className="py-2.5 px-3 text-right font-mono-num">{fmt(row.views)}</td>
                           <td className="py-2.5 px-3 text-right font-mono-num">
                             {selectedSource === 'instagram' ? fmt(row.reach1d) : fmt(row.profileViews)}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono-num">{fmt(row.likes)}</td>
                           <td className="py-2.5 px-3 text-right font-mono-num">{fmt(row.comments)}</td>
-                          <td className="py-2.5 px-4 text-right font-mono-num">{fmt(row.shares)}</td>
+                          <td className="py-2.5 px-3 text-right font-mono-num">{fmt(row.shares)}</td>
+                          {selectedSource === 'instagram' && (
+                            <td className="py-2.5 px-4 text-right font-mono-num font-semibold text-[#0C0D0F]">{fmt(row.totalInteractions)}</td>
+                          )}
                         </tr>
                       );
                     })}

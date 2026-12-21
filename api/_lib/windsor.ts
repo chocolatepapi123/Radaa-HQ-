@@ -1,5 +1,6 @@
 import type {
   AnalyticsPeriod,
+  InstagramProfileSnapshot,
   LiveConnectorId,
   LiveDailyPoint,
   LiveMetricValue,
@@ -18,32 +19,41 @@ interface ConnectorAllowlistConfig {
   fieldLabels: Record<string, string>;
 }
 
+const INSTAGRAM_PROFILE_FIELDS = [
+  'account_name',
+  'username',
+  'followers_count',
+  'media_count',
+] as const;
+
+const INSTAGRAM_INSIGHTS_FIELDS = [
+  'date',
+  'views',
+  'reach_1d',
+  'likes',
+  'shares',
+  'comments',
+  'total_interactions',
+] as const;
+
 export const CONNECTOR_ALLOWLIST: Record<LiveConnectorId, ConnectorAllowlistConfig> = {
   instagram: {
     connector: 'instagram',
     platformName: 'Instagram',
     accountName: 'radaa_app',
     accountId: '17841435685147620',
-    queryFields: [
-      'date',
-      'account_id',
-      'account_name',
-      'followers_count',
-      'views',
-      'reach_1d',
-      'likes',
-      'comments',
-      'shares',
-    ],
+    queryFields: INSTAGRAM_INSIGHTS_FIELDS,
     snapshotField: 'followers_count',
-    additiveFields: ['views', 'reach_1d', 'likes', 'comments', 'shares'],
+    additiveFields: ['views', 'reach_1d', 'likes', 'comments', 'shares', 'total_interactions'],
     fieldLabels: {
       followers_count: 'Followers',
+      media_count: 'Media count',
       views: 'Views',
       reach_1d: 'Daily reach (sum)',
       likes: 'Likes',
       comments: 'Comments',
       shares: 'Shares',
+      total_interactions: 'Total interactions',
       engagement: 'Engagement',
     },
   },
@@ -148,7 +158,7 @@ export function getNairobiDateRange(period: AnalyticsPeriod): {
   };
 }
 
-function toNumericOrNull(val: unknown): number | null {
+export function toNumericOrNull(val: unknown): number | null {
   if (val === null || val === undefined || val === '') return null;
   if (typeof val === 'number') return Number.isFinite(val) ? val : null;
   if (typeof val === 'object' && !Array.isArray(val) && 'value' in (val as Record<string, unknown>)) {
@@ -166,7 +176,7 @@ function toNumericOrNull(val: unknown): number | null {
   return null;
 }
 
-function extractDateISO(row: Record<string, unknown>): string | null {
+export function extractDateISO(row: Record<string, unknown>): string | null {
   const raw = row.date ?? row.Date;
   const candidate =
     typeof raw === 'string'
@@ -197,13 +207,19 @@ function rowBelongsToAccount(
       : typeof row.account_id === 'number' && Number.isFinite(row.account_id)
         ? String(row.account_id)
         : '';
+  const rawUsername =
+    typeof row.username === 'string' ? row.username.trim().toLowerCase().replace(/^@/, '') : '';
   const rawName =
     typeof row.account_name === 'string' ? row.account_name.trim().toLowerCase() : '';
+  const expected = config.accountName.toLowerCase().replace(/^@/, '');
   if (rawId) {
     return rawId === config.accountId;
   }
+  if (rawUsername) {
+    return rawUsername === expected;
+  }
   if (rawName) {
-    return rawName === config.accountName.toLowerCase();
+    return rawName === expected;
   }
   return true;
 }
@@ -212,7 +228,7 @@ function detectRejectedFields(errorText: string, fields: readonly string[]): str
   const lower = errorText.toLowerCase();
   const rejected: string[] = [];
   for (const field of fields) {
-    if (field === 'date' || field === 'account_id' || field === 'account_name') continue;
+    if (field === 'date' || field === 'account_id' || field === 'account_name' || field === 'username') continue;
     const escaped = field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(`['"\`\\b]${escaped}['"\`\\b]`, 'i');
     if (
@@ -254,12 +270,12 @@ function summarizeNonJsonBody(bodyText: string, status: number): string {
   return `Windsor.ai returned HTTP ${status}: ${singleLine}`;
 }
 
-async function queryWindsorUpstream(opts: {
-  connector: LiveConnectorId;
+export async function queryWindsorUpstream(opts: {
+  connector: string;
   accountId: string;
   fields: readonly string[];
-  dateFrom: string;
-  dateTo: string;
+  dateFrom?: string;
+  dateTo?: string;
   apiKey: string;
 }): Promise<{ ok: true; rows: Record<string, unknown>[] } | { ok: false; status: number; message: string }> {
   if (typeof fetch !== 'function') {
@@ -273,10 +289,10 @@ async function queryWindsorUpstream(opts: {
   const params = new URLSearchParams({
     api_key: opts.apiKey,
     fields: opts.fields.join(','),
-    date_from: opts.dateFrom,
-    date_to: opts.dateTo,
     accounts: opts.accountId,
   });
+  if (opts.dateFrom) params.set('date_from', opts.dateFrom);
+  if (opts.dateTo) params.set('date_to', opts.dateTo);
 
   const url = `https://connectors.windsor.ai/${encodeURIComponent(opts.connector)}?${params.toString()}`;
   const controller = new AbortController();
@@ -394,6 +410,307 @@ function buildErrorSourceReport(opts: {
   };
 }
 
+/**
+ * Instagram uses TWO separate Windsor queries because mixing profile-level
+ * `followers_count` with date-based insights causes Windsor to return 0 rows:
+ *   1. Profile snapshot (NO date_from/date_to): account_name, username, followers_count, media_count
+ *   2. Daily insights (selected date range): date, views, reach_1d, likes, shares, comments, total_interactions
+ */
+async function fetchInstagramReport(opts: {
+  config: ConnectorAllowlistConfig;
+  period: AnalyticsPeriod;
+  dateFrom: string;
+  dateTo: string;
+  fetchedAt: string;
+  apiKey: string;
+}): Promise<LiveSourceReport> {
+  const { config, period, dateFrom, dateTo, fetchedAt, apiKey } = opts;
+
+  const [profileRes, initialInsightsRes] = await Promise.all([
+    queryWindsorUpstream({
+      connector: config.connector,
+      accountId: config.accountId,
+      fields: INSTAGRAM_PROFILE_FIELDS,
+      apiKey,
+    }),
+    queryWindsorUpstream({
+      connector: config.connector,
+      accountId: config.accountId,
+      fields: INSTAGRAM_INSIGHTS_FIELDS,
+      dateFrom,
+      dateTo,
+      apiKey,
+    }),
+  ]);
+
+  let insightsRes = initialInsightsRes;
+  let activeInsightFields: string[] = [...INSTAGRAM_INSIGHTS_FIELDS];
+  let unsupportedFields: string[] = [];
+
+  if (!insightsRes.ok && insightsRes.status === 400) {
+    const rejected = detectRejectedFields(insightsRes.message, activeInsightFields);
+    if (rejected.length > 0 && rejected.length < activeInsightFields.length - 1) {
+      unsupportedFields = rejected;
+      activeInsightFields = activeInsightFields.filter((f) => !rejected.includes(f));
+      insightsRes = await queryWindsorUpstream({
+        connector: config.connector,
+        accountId: config.accountId,
+        fields: activeInsightFields,
+        dateFrom,
+        dateTo,
+        apiKey,
+      });
+    }
+  }
+
+  // Build profile snapshot (no period aggregation applied)
+  let profileSnapshot: InstagramProfileSnapshot;
+  if (!profileRes.ok) {
+    profileSnapshot = {
+      status: 'error',
+      followersCount: null,
+      mediaCount: null,
+      fetchedAt,
+      errorMessage: profileRes.message || `Profile snapshot failed (HTTP ${profileRes.status}).`,
+    };
+  } else {
+    const matchedProfileRows = profileRes.rows.filter((r) => rowBelongsToAccount(r, config));
+    const profileRow = matchedProfileRows.find(
+      (r) =>
+        toNumericOrNull(r.followers_count) !== null ||
+        toNumericOrNull(r.media_count) !== null ||
+        typeof r.username === 'string'
+    ) ?? matchedProfileRows[0];
+
+    if (!profileRow) {
+      profileSnapshot = {
+        status: 'empty',
+        followersCount: null,
+        mediaCount: null,
+        fetchedAt,
+      };
+    } else {
+      const followersCount = toNumericOrNull(profileRow.followers_count);
+      const mediaCount = toNumericOrNull(profileRow.media_count);
+      const accountName = typeof profileRow.account_name === 'string' && profileRow.account_name.trim()
+        ? profileRow.account_name.trim()
+        : null;
+      const username = typeof profileRow.username === 'string' && profileRow.username.trim()
+        ? profileRow.username.trim()
+        : null;
+      profileSnapshot = {
+        status: 'connected',
+        accountName,
+        username,
+        followersCount,
+        mediaCount,
+        fetchedAt,
+      };
+    }
+  }
+
+  // Process daily insights rows (strictly separate from profile snapshot)
+  const scopedInsightRows = insightsRes.ok
+    ? insightsRes.rows.filter((r) => rowBelongsToAccount(r, config))
+    : [];
+
+  const byDate = new Map<string, Record<string, number | null>>();
+  for (const row of scopedInsightRows) {
+    if (!row || typeof row !== 'object') continue;
+    const iso = extractDateISO(row);
+    if (!iso) continue; // Do not invent missing dates
+    let sums = byDate.get(iso);
+    if (!sums) {
+      sums = {};
+      for (const field of config.additiveFields) {
+        sums[field] = null;
+      }
+      byDate.set(iso, sums);
+    }
+    for (const field of config.additiveFields) {
+      const val = toNumericOrNull(row[field]);
+      if (val !== null) {
+        sums[field] = (sums[field] ?? 0) + val;
+      }
+    }
+  }
+
+  const sortedDates = [...byDate.keys()].sort((a, b) => a.localeCompare(b));
+  const timeseries: LiveDailyPoint[] = sortedDates.map((iso) => {
+    const sums = byDate.get(iso)!;
+    const likes = sums.likes ?? null;
+    const comments = sums.comments ?? null;
+    const shares = sums.shares ?? null;
+    const hasEng = likes !== null || comments !== null || shares !== null;
+    const engagement = hasEng ? (likes ?? 0) + (comments ?? 0) + (shares ?? 0) : null;
+    return {
+      date: iso,
+      // Explicitly omit current profile followers_count from historical rows
+      followersCount: null,
+      views: sums.views ?? null,
+      reach1d: sums.reach_1d ?? null,
+      likes,
+      comments,
+      shares,
+      totalInteractions: sums.total_interactions ?? null,
+      engagement,
+    };
+  });
+
+  const metrics: Record<string, LiveMetricValue> = {};
+  const availableFields: string[] = [];
+
+  // 1. Current profile snapshot metrics (never summed, not historical)
+  if (profileSnapshot.status === 'connected' && profileSnapshot.followersCount !== null) {
+    availableFields.push('followers_count');
+    metrics.followers_count = {
+      key: 'followers_count',
+      label: 'Followers',
+      value: profileSnapshot.followersCount,
+      status: profileSnapshot.followersCount === 0 ? 'zero' : 'value',
+      aggregation: 'current_snapshot',
+      delta: null,
+      deltaPercent: null,
+      note: 'Current profile snapshot (not historical, never summed)',
+    };
+  } else {
+    metrics.followers_count = {
+      key: 'followers_count',
+      label: 'Followers',
+      value: null,
+      status: 'unavailable',
+      aggregation: 'current_snapshot',
+      delta: null,
+      deltaPercent: null,
+      note: profileSnapshot.errorMessage || 'No profile snapshot returned',
+    };
+  }
+
+  if (profileSnapshot.status === 'connected' && profileSnapshot.mediaCount !== null) {
+    availableFields.push('media_count');
+    metrics.media_count = {
+      key: 'media_count',
+      label: 'Media count',
+      value: profileSnapshot.mediaCount,
+      status: profileSnapshot.mediaCount === 0 ? 'zero' : 'value',
+      aggregation: 'current_snapshot',
+      note: 'Current profile snapshot (not historical)',
+    };
+  }
+
+  // 2. Additive daily insight metrics across the selected period
+  for (const field of config.additiveFields) {
+    if (unsupportedFields.includes(field)) {
+      metrics[field] = {
+        key: field,
+        label: config.fieldLabels[field] ?? field,
+        value: null,
+        status: 'unsupported',
+        aggregation: 'period_sum',
+        note: 'Field is not supported by this connector.',
+      };
+      continue;
+    }
+
+    const numericValues = sortedDates
+      .map((iso) => byDate.get(iso)?.[field] ?? null)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+
+    if (numericValues.length === 0) {
+      metrics[field] = {
+        key: field,
+        label: config.fieldLabels[field] ?? field,
+        value: null,
+        status: 'unavailable',
+        aggregation: 'period_sum',
+        note: !insightsRes.ok
+          ? insightsRes.message
+          : scopedInsightRows.length === 0
+            ? 'No daily insight rows returned in period'
+            : 'Field absent or null in rows',
+      };
+    } else {
+      const total = numericValues.reduce((acc, v) => acc + v, 0);
+      availableFields.push(field);
+      metrics[field] = {
+        key: field,
+        label: config.fieldLabels[field] ?? field,
+        value: Number.isFinite(total) ? total : 0,
+        status: total === 0 ? 'zero' : 'value',
+        aggregation: 'period_sum',
+        note:
+          field === 'reach_1d'
+            ? `Daily reach summed across ${numericValues.length} day(s) — not unique period reach`
+            : `Period total across ${numericValues.length} day(s)`,
+      };
+    }
+  }
+
+  // 3. Derived engagement (likes + comments + shares)
+  const engParts = ['likes', 'comments', 'shares']
+    .map((k) => metrics[k])
+    .filter((m) => m && (m.status === 'value' || m.status === 'zero') && m.value !== null);
+
+  if (engParts.length === 0) {
+    metrics.engagement = {
+      key: 'engagement',
+      label: 'Engagement',
+      value: null,
+      status: 'unavailable',
+      aggregation: 'derived_sum',
+      note: 'Requires likes, comments, or shares from connector',
+    };
+  } else {
+    const totalEngagement = engParts.reduce((acc, m) => acc + (m.value ?? 0), 0);
+    metrics.engagement = {
+      key: 'engagement',
+      label: 'Engagement',
+      value: Number.isFinite(totalEngagement) ? totalEngagement : 0,
+      status: totalEngagement === 0 ? 'zero' : 'value',
+      aggregation: 'derived_sum',
+      note: `Combined ${engParts.map((p) => p.label.toLowerCase()).join(' + ')}`,
+    };
+  }
+
+  const hasProfileData =
+    profileSnapshot.status === 'connected' &&
+    (profileSnapshot.followersCount !== null || profileSnapshot.mediaCount !== null);
+  const hasDailyRows = sortedDates.length > 0;
+  const bothFailed = !profileRes.ok && !insightsRes.ok;
+
+  const status: LiveSourceReport['status'] = bothFailed
+    ? 'error'
+    : hasDailyRows || hasProfileData
+      ? 'connected'
+      : 'empty';
+
+  const errorMessage = bothFailed
+    ? `${!insightsRes.ok ? insightsRes.message : ''} ${!profileRes.ok ? `Profile: ${profileRes.message}` : ''}`.trim()
+    : undefined;
+
+  return {
+    connector: config.connector,
+    platformName: config.platformName,
+    accountName: profileSnapshot.username || profileSnapshot.accountName || config.accountName,
+    accountId: config.accountId,
+    period,
+    timezone: 'Africa/Nairobi',
+    dateFrom,
+    dateTo,
+    status,
+    fetchedAt,
+    rowsCount: sortedDates.length,
+    dailyRowsCount: sortedDates.length,
+    errorMessage,
+    insightsErrorMessage: !insightsRes.ok ? insightsRes.message : undefined,
+    profileSnapshot,
+    metrics,
+    timeseries,
+    availableFields,
+    unsupportedFields,
+  };
+}
+
 export async function fetchWindsorSourceReport(opts: {
   connectorId: LiveConnectorId;
   period: AnalyticsPeriod;
@@ -408,6 +725,18 @@ export async function fetchWindsorSourceReport(opts: {
   const fetchedAt = new Date().toISOString();
 
   try {
+    if (opts.connectorId === 'instagram') {
+      return await fetchInstagramReport({
+        config,
+        period: opts.period,
+        dateFrom,
+        dateTo,
+        fetchedAt,
+        apiKey: opts.apiKey,
+      });
+    }
+
+    // TikTok existing query and calculations remain completely unchanged
     let activeFields = [...config.queryFields];
     let unsupportedFields: string[] = [];
 
@@ -452,7 +781,6 @@ export async function fetchWindsorSourceReport(opts: {
       rowBelongsToAccount(r, config)
     );
 
-    // Aggregate rows by YYYY-MM-DD cleanly without summing snapshot metrics
     const byDate = new Map<
       string,
       {
@@ -500,35 +828,21 @@ export async function fetchWindsorSourceReport(opts: {
         ? (likes ?? 0) + (comments ?? 0) + (shares ?? 0)
         : null;
 
-      if (config.connector === 'instagram') {
-        timeseries.push({
-          date: iso,
-          followersCount: b.snapshot,
-          views: b.sums.views ?? null,
-          reach1d: b.sums.reach_1d ?? null,
-          likes,
-          comments,
-          shares,
-          engagement,
-        });
-      } else {
-        timeseries.push({
-          date: iso,
-          followersCount: b.snapshot,
-          views: b.sums.video_views ?? null,
-          likes,
-          comments,
-          shares,
-          engagement,
-          profileViews: b.sums.profile_views ?? null,
-        });
-      }
+      timeseries.push({
+        date: iso,
+        followersCount: b.snapshot,
+        views: b.sums.video_views ?? null,
+        likes,
+        comments,
+        shares,
+        engagement,
+        profileViews: b.sums.profile_views ?? null,
+      });
     }
 
     const metrics: Record<string, LiveMetricValue> = {};
     const availableFields: string[] = [];
 
-    // 1. Non-additive follower snapshot metric
     if (unsupportedFields.includes(config.snapshotField)) {
       metrics[config.snapshotField] = {
         key: config.snapshotField,
@@ -572,7 +886,6 @@ export async function fetchWindsorSourceReport(opts: {
       }
     }
 
-    // 2. Additive period metrics
     for (const field of config.additiveFields) {
       if (unsupportedFields.includes(field)) {
         metrics[field] = {
@@ -608,15 +921,11 @@ export async function fetchWindsorSourceReport(opts: {
           value: Number.isFinite(total) ? total : 0,
           status: total === 0 ? 'zero' : 'value',
           aggregation: 'period_sum',
-          note:
-            field === 'reach_1d'
-              ? `Sum of daily reach_1d across ${numericValues.length} day(s)`
-              : `Period total across ${numericValues.length} day(s)`,
+          note: `Period total across ${numericValues.length} day(s)`,
         };
       }
     }
 
-    // 3. Derived engagement (likes + comments + shares) only when available
     const engParts = ['likes', 'comments', 'shares']
       .map((k) => metrics[k])
       .filter((m) => m && (m.status === 'value' || m.status === 'zero') && m.value !== null);

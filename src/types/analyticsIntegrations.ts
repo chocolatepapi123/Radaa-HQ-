@@ -4,7 +4,12 @@ export type LiveConnectorId = 'instagram' | 'tiktok_organic';
 
 export type MetricValueStatus = 'value' | 'zero' | 'unavailable' | 'unsupported';
 
-export type MetricAggregation = 'latest_snapshot' | 'period_sum' | 'derived_sum';
+export type MetricAggregation =
+  | 'latest_snapshot'
+  | 'current_snapshot'
+  | 'period_sum'
+  | 'derived_sum'
+  | 'property_total';
 
 export interface LiveMetricValue {
   key: string;
@@ -17,6 +22,16 @@ export interface LiveMetricValue {
   deltaPercent?: number | null;
 }
 
+export interface InstagramProfileSnapshot {
+  status: 'connected' | 'empty' | 'error';
+  accountName?: string | null;
+  username?: string | null;
+  followersCount: number | null;
+  mediaCount: number | null;
+  fetchedAt: string;
+  errorMessage?: string;
+}
+
 export interface LiveDailyPoint {
   date: string; // YYYY-MM-DD in Africa/Nairobi
   followersCount?: number | null;
@@ -25,6 +40,7 @@ export interface LiveDailyPoint {
   likes?: number | null;
   comments?: number | null;
   shares?: number | null;
+  totalInteractions?: number | null;
   engagement?: number | null;
   profileViews?: number | null;
 }
@@ -41,7 +57,10 @@ export interface LiveSourceReport {
   status: 'connected' | 'empty' | 'error';
   fetchedAt: string;
   rowsCount: number;
+  dailyRowsCount?: number;
   errorMessage?: string;
+  insightsErrorMessage?: string;
+  profileSnapshot?: InstagramProfileSnapshot;
   metrics: Record<string, LiveMetricValue>;
   timeseries: LiveDailyPoint[];
   availableFields: string[];
@@ -56,6 +75,89 @@ export interface WindsorAnalyticsPayload {
   dateTo: string;
   fetchedAt: string;
   sources: Partial<Record<LiveConnectorId, LiveSourceReport>>;
+}
+
+// ============================================================
+// Separate Website / Google Analytics 4 Reporting Types
+// (Never merged with Instagram or TikTok metrics)
+// ============================================================
+
+export interface WebsiteDailyPoint {
+  date: string; // YYYY-MM-DD in Africa/Nairobi
+  activeUsers: number | null;
+  newUsers: number | null;
+  sessions: number | null;
+  eventCount: number | null;
+  conversions: number | null;
+}
+
+export interface WebsiteTrafficSourceRow {
+  sourceMedium: string;
+  activeUsers: number | null;
+  newUsers: number | null;
+  sessions: number | null;
+  conversions: number | null;
+}
+
+export interface WebsiteTopPageRow {
+  pagePath: string;
+  activeUsers: number | null;
+  newUsers: number | null;
+  sessions: number | null;
+  eventCount: number | null;
+  conversions: number | null;
+}
+
+export interface WebsiteEventRow {
+  eventName: string;
+  eventCount: number | null;
+  conversions: number | null;
+}
+
+export interface WebsiteSectionStatus {
+  status: 'connected' | 'empty' | 'error';
+  rowsCount: number;
+  errorMessage?: string;
+}
+
+export interface WebsiteAnalyticsReport {
+  ok: boolean;
+  connector: 'googleanalytics4';
+  propertyName: string;
+  propertyId: string;
+  linkId: string;
+  period: AnalyticsPeriod;
+  timezone: 'Africa/Nairobi';
+  dateFrom: string;
+  dateTo: string;
+  fetchedAt: string;
+  status: 'connected' | 'empty' | 'error';
+  errorMessage?: string;
+  availableDateRange: {
+    firstDate: string | null;
+    lastDate: string | null;
+    daysCount: number;
+  };
+  totals: {
+    activeUsers: LiveMetricValue;
+    newUsers: LiveMetricValue;
+    sessions: LiveMetricValue;
+    eventCount: LiveMetricValue;
+    conversions: LiveMetricValue;
+  };
+  timeseries: WebsiteDailyPoint[];
+  trafficSources: WebsiteTrafficSourceRow[];
+  topPages: WebsiteTopPageRow[];
+  events: WebsiteEventRow[];
+  registrationsVerified: boolean;
+  detectedRegistrationEvents: WebsiteEventRow[];
+  sectionStatuses: {
+    totals: WebsiteSectionStatus;
+    daily: WebsiteSectionStatus;
+    sources: WebsiteSectionStatus;
+    pages: WebsiteSectionStatus;
+    events: WebsiteSectionStatus;
+  };
 }
 
 export type IntegrationConnectionStatus =

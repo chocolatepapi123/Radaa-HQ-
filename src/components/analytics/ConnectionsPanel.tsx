@@ -13,6 +13,7 @@ import type {
   IntegrationSlotInfo,
   LiveConnectorId,
   LiveSourceReport,
+  WebsiteAnalyticsReport,
 } from '../../types/analyticsIntegrations';
 import { extractOptionalAnalyticsError, safeText } from '../../utils/analyticsErrors';
 import { formatNairobiDateTime } from '../../utils/dates';
@@ -46,19 +47,23 @@ function slotStatusTone(
 export function ConnectionsPanel({
   slots,
   liveSources,
+  ga4Report,
   gateState,
   loading,
   hasToken,
   onRefresh,
   onOpenSourceDetail,
+  onOpenWebsite,
 }: {
   slots: IntegrationSlotInfo[];
   liveSources?: Partial<Record<LiveConnectorId, LiveSourceReport>>;
+  ga4Report?: WebsiteAnalyticsReport | null;
   gateState: GateState;
   loading: boolean;
   hasToken: boolean;
   onRefresh: () => void;
   onOpenSourceDetail: (target: 'instagram' | 'tiktok_organic' | 'radaa_product') => void;
+  onOpenWebsite?: () => void;
 }) {
   return (
     <div className="space-y-5">
@@ -85,6 +90,7 @@ export function ConnectionsPanel({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {(Array.isArray(slots) ? slots : []).map((slot) => {
+            const isGa4Slot = slot.id === 'google_analytics_4';
             const liveReport =
               slot.id === 'instagram'
                 ? liveSources?.instagram
@@ -92,10 +98,16 @@ export function ConnectionsPanel({
                   ? liveSources?.tiktok_organic
                   : undefined;
 
-            const badge = slotStatusTone(slot.status, liveReport, gateState, safeText(slot.statusLabel));
-            const isWindsorLiveSlot = slot.id === 'instagram' || slot.id === 'tiktok_organic';
+            const badge = isGa4Slot && ga4Report
+              ? ga4Report.status === 'connected'
+                ? { label: 'Live · Connected', tone: 'positive' as const }
+                : ga4Report.status === 'empty'
+                  ? { label: 'Connected · No rows in window', tone: 'warning' as const }
+                  : { label: 'API Error', tone: 'danger' as const }
+              : slotStatusTone(slot.status, liveReport, gateState, safeText(slot.statusLabel));
+            const isWindsorLiveSlot = slot.id === 'instagram' || slot.id === 'tiktok_organic' || isGa4Slot;
             const isProductSlot = slot.id === 'radaa_product_analytics';
-            const liveErrorText = extractOptionalAnalyticsError(liveReport?.errorMessage);
+            const liveErrorText = extractOptionalAnalyticsError(isGa4Slot ? ga4Report?.errorMessage : liveReport?.errorMessage);
             const providerText = safeText(slot.provider);
             const connectorIdText = safeText(slot.connectorId);
             const accountNameText = safeText(slot.accountName);
@@ -127,10 +139,23 @@ export function ConnectionsPanel({
 
                   <p className="text-xs text-[#626975] leading-relaxed">{safeText(slot.description)}</p>
 
-                  {liveReport?.status === 'error' && liveErrorText && (
+                  {((liveReport?.status === 'error') || (isGa4Slot && ga4Report?.status === 'error')) && liveErrorText && (
                     <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-xs text-[#B91C1C] flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{liveErrorText}</span>
+                    </div>
+                  )}
+
+                  {isGa4Slot && ga4Report && ga4Report.status !== 'error' && (
+                    <div className="text-[11px] text-[#626975] font-mono-num flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-[#15803D] font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Synced {formatNairobiDateTime(safeText(ga4Report.fetchedAt))}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {ga4Report.availableDateRange.daysCount} daily row(s)
+                      </span>
                     </div>
                   )}
 
@@ -175,15 +200,19 @@ export function ConnectionsPanel({
                   {(isWindsorLiveSlot || isProductSlot) && (
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        if (isGa4Slot && onOpenWebsite) {
+                          onOpenWebsite();
+                          return;
+                        }
                         onOpenSourceDetail(
                           slot.id === 'instagram'
                             ? 'instagram'
                             : slot.id === 'tiktok_organic'
                               ? 'tiktok_organic'
                               : 'radaa_product'
-                        )
-                      }
+                        );
+                      }}
                       className="text-xs font-semibold text-[var(--brand-accent)] hover:underline inline-flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer"
                     >
                       Inspect

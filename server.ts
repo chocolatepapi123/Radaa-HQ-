@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequestId, logServerError, sendJson } from './api/_lib/security.js';
+import ga4Handler from './api/analytics/ga4.js';
 import sourcesHandler from './api/analytics/sources.js';
 import windsorHandler from './api/analytics/windsor.js';
 
@@ -28,6 +29,21 @@ async function createServer() {
         ok: false,
         code: 'INTERNAL_SERVER_ERROR',
         error: 'Live analytics endpoint encountered an internal server error.',
+        requestId,
+      });
+    }
+  });
+
+  app.all('/api/analytics/ga4', async (req, res) => {
+    const requestId = createRequestId();
+    try {
+      await ga4Handler(req as never, res as never);
+    } catch (err) {
+      logServerError('/api/analytics/ga4', requestId, err);
+      sendJson(res as never, 500, {
+        ok: false,
+        code: 'INTERNAL_SERVER_ERROR',
+        error: 'GA4 website analytics endpoint encountered an internal server error.',
         requestId,
       });
     }

@@ -3,12 +3,14 @@ import type {
   AnalyticsPeriod,
   IntegrationSlotInfo,
   SourcesStatusResponse,
+  WebsiteAnalyticsReport,
   WindsorAnalyticsPayload,
 } from '../types/analyticsIntegrations';
 import {
   DEFAULT_ANALYTICS_ERROR,
   formatAnalyticsError,
   normalizeSourcesStatus,
+  normalizeWebsiteReport,
   normalizeWindsorPayload,
   parseAnalyticsResponseBody,
 } from '../utils/analyticsErrors';
@@ -79,15 +81,17 @@ export const DEFAULT_INTEGRATION_SLOTS: IntegrationSlotInfo[] = [
   {
     id: 'google_analytics_4',
     name: 'Google Analytics 4',
-    provider: 'Google',
+    provider: 'Windsor.ai · Google',
     connectorId: 'googleanalytics4',
+    accountName: 'radaa.app',
+    accountId: '570771466',
     category: 'web',
     status: 'pending',
-    statusLabel: 'Configured · Validation in progress',
+    statusLabel: 'Locked · Shared founder session',
     description:
-      'Existing GA4 property and code integration are in place for radaa.app; live Growth HQ sync is not yet connected.',
+      'Read-only live website metrics for radaa.app (property 570771466): active users, new users, sessions, traffic sources, top pages, events, and conversions.',
     setupGuidance:
-      'Validate traffic-source attribution, registration events, and conversion reporting in GA4 before connecting reporting into Growth HQ.',
+      'Shares the founder-session token gate with Instagram & TikTok. Uses separate aggregate & breakdown queries via Windsor.ai.',
   },
   {
     id: 'google_search_console',
@@ -177,6 +181,9 @@ export function useAnalyticsIntegrations() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [payload, setPayload] = useState<WindsorAnalyticsPayload | null>(null);
+  const [ga4Report, setGa4Report] = useState<WebsiteAnalyticsReport | null>(null);
+  const [ga4Error, setGa4Error] = useState<string | null>(null);
+  const [ga4Loading, setGa4Loading] = useState(false);
   const [sourcesStatus, setSourcesStatus] = useState<SourcesStatusResponse | null>(null);
 
   const clearError = useCallback(() => {
@@ -208,13 +215,59 @@ export function useAnalyticsIntegrations() {
       }
 
       setLoading(true);
+      setGa4Loading(true);
       clearError();
+      setGa4Error(null);
 
       try {
         const headers: HeadersInit = {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
         };
+
+        const ga4Promise = (async () => {
+          try {
+            const ga4Res = await fetch(
+              `/api/analytics/ga4?period=${encodeURIComponent(activePeriod)}`,
+              { method: 'GET', headers, cache: 'no-store' }
+            );
+            const parsedGa4 = await readAnalyticsResponse(ga4Res);
+            if (!ga4Res.ok) {
+              if (ga4Res.status === 401 || parsedGa4.code === 'INVALID_TOKEN' || parsedGa4.code === 'AUTH_REQUIRED') {
+                setGa4Report(null);
+              }
+              setGa4Error(
+                formatAnalyticsError(
+                  parsedGa4.errorMessage ?? parsedGa4.json,
+                  `GA4 request failed (HTTP ${ga4Res.status}).`
+                )
+              );
+              return;
+            }
+            if (!parsedGa4.isJson) {
+              setGa4Error(
+                formatAnalyticsError(
+                  parsedGa4.errorMessage,
+                  'Unexpected non-JSON response from GA4 endpoint.'
+                )
+              );
+              return;
+            }
+            const normalizedGa4 = normalizeWebsiteReport(parsedGa4.json);
+            if (normalizedGa4) {
+              setGa4Report(normalizedGa4);
+              if (normalizedGa4.status === 'error' && normalizedGa4.errorMessage) {
+                setGa4Error(formatAnalyticsError(normalizedGa4.errorMessage));
+              }
+            } else {
+              setGa4Error('Unexpected response format from GA4 endpoint.');
+            }
+          } catch (ga4Err) {
+            setGa4Error(formatAnalyticsError(ga4Err, 'Could not reach the GA4 analytics endpoint.'));
+          } finally {
+            setGa4Loading(false);
+          }
+        })();
 
         const [sourcesRes, windsorRes] = await Promise.all([
           fetch('/api/analytics/sources', { method: 'GET', headers, cache: 'no-store' }),
@@ -223,6 +276,7 @@ export function useAnalyticsIntegrations() {
             headers,
             cache: 'no-store',
           }),
+          ga4Promise,
         ]);
 
         const [parsedSources, parsedWindsor] = await Promise.all([
@@ -269,6 +323,7 @@ export function useAnalyticsIntegrations() {
             setHasToken(false);
             setGateState('locked');
             setPayload(null);
+            setGa4Report(null);
             setSafeError(parsedWindsor.errorMessage ?? parsedWindsor.json, 'Invalid founder access token.');
             return false;
           }
@@ -311,6 +366,7 @@ export function useAnalyticsIntegrations() {
         return false;
       } finally {
         setLoading(false);
+        setGa4Loading(false);
       }
     },
     [clearError, period, setSafeError]
@@ -331,6 +387,8 @@ export function useAnalyticsIntegrations() {
     setHasToken(false);
     setGateState('locked');
     setPayload(null);
+    setGa4Report(null);
+    setGa4Error(null);
     setSourcesStatus(null);
     clearError();
   }, [clearError]);
@@ -342,6 +400,9 @@ export function useAnalyticsIntegrations() {
     loading,
     error,
     payload,
+    ga4Report,
+    ga4Loading,
+    ga4Error,
     slots: sourcesStatus?.slots ?? DEFAULT_INTEGRATION_SLOTS,
     windsorConfigured: sourcesStatus?.windsorConfigured ?? null,
     accessGateConfigured: sourcesStatus?.accessGateConfigured ?? null,
