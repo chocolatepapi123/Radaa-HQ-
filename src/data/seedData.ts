@@ -35,7 +35,14 @@ import {
   starterTasksV4,
 } from './executionSeeds';
 
-export const CURRENT_SCHEMA_VERSION = 5;
+import {
+  starterCandidateVenues,
+  starterSpotsEditorialContent,
+} from './contentHqSeeds';
+
+import { createStarterStorySequences } from './weeklySocialSeeds';
+
+export const CURRENT_SCHEMA_VERSION = 7;
 
 const NOW = '2026-12-16T08:00:00.000Z';
 
@@ -555,7 +562,11 @@ const baseStarterContent: ContentItem[] = [
   ),
 ];
 
-export const starterContent: ContentItem[] = [...baseStarterContent, ...starterContentExtras];
+export const starterContent: ContentItem[] = [
+  ...baseStarterContent,
+  ...starterContentExtras,
+  ...starterSpotsEditorialContent,
+];
 
 export const starterProjects: Project[] = starterProjectsV4;
 
@@ -1206,6 +1217,8 @@ export function createStarterState(): AppState {
     channelPlans: starterChannelPlans,
     founderRoutine: starterFounderRoutine,
     dashboardBanners: starterDashboardBanners,
+    venues: starterCandidateVenues,
+    storySequences: createStarterStorySequences(),
     activity: [
       { id: 'act_01', action: 'Workspace aligned', entity: 'RADAA HQ', detail: '6 operating programmes, provisional 90-day targets & Play Store + MerchantHub launch readiness gates loaded', timestamp: NOW },
       { id: 'act_02', action: 'Baseline notice', entity: 'Analytics', detail: 'Prior 16 Dec 2026 snapshot (IG 4 · TikTok 17 · X 0 · 11 reg) — baselines need revalidation', timestamp: NOW },

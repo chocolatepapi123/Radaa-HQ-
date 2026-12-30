@@ -1,5 +1,24 @@
+import {
+  CONTENT_OBJECTIVES,
+  EDITORIAL_SERIES_LIST,
+  PRODUCTION_STAGES,
+  RADAA_LISTING_STATUSES,
+  resolveContentStage,
+  starterCandidateVenues,
+  starterSpotsEditorialContent,
+  VENUE_VERIFICATION_STATUSES,
+} from '../data/contentHqSeeds';
 import { CONTENT_ENRICHMENT } from '../data/executionSeeds';
 import { createStarterState, CURRENT_SCHEMA_VERSION, DEFAULT_DASHBOARD_ORDER } from '../data/seedData';
+import {
+  createStarterStorySequences,
+  RECURRING_SERIES_LIST,
+  resolveWorkflowStage,
+  STORY_FORMATS,
+  STORY_PLATFORM_TARGETS,
+  STORY_STATUSES,
+  WORKFLOW_STAGES,
+} from '../data/weeklySocialSeeds';
 import type {
   ActivityEntry,
   AppState,
@@ -9,10 +28,12 @@ import type {
   ChannelPlan,
   ChannelTargets,
   ContentItem,
+  ContentObjective,
   ContentShow,
   DashboardBanner,
   DashboardBannerStatus,
   DecisionLogItem,
+  EditorialSeries,
   ExpenseEntry,
   FounderNote,
   FounderRoutine,
@@ -23,16 +44,28 @@ import type {
   NinetyDayTargets,
   Partnership,
   PeriodicReview,
+  Platform,
   ProductBug,
   ProductFeature,
   ProductRelease,
+  ProductionStage,
   Project,
+  RadaaListingStatus,
+  RecurringSeries,
   ReferralProgramItem,
   RevenueStream,
+  StoryFormat,
+  StoryFrame,
+  StoryPlatformTarget,
+  StorySequence,
+  StoryStatus,
   StrategicObjective,
   StrategyData,
   TaskItem,
   UserFeedback,
+  VenueRecord,
+  VenueVerificationStatus,
+  WorkflowStage,
 } from '../types/growth';
 import { exportMediaAsEntries } from './mediaVault';
 
@@ -135,6 +168,16 @@ const VALID_CONTENT_SHOWS = new Set<ContentShow>([
   'General',
 ]);
 const VALID_CONTENT_STATUS = new Set(['Idea', 'Draft', 'Ready', 'Scheduled', 'Published']);
+const VALID_PRODUCTION_STAGE = new Set<string>(PRODUCTION_STAGES);
+const VALID_WORKFLOW_STAGE = new Set<string>(WORKFLOW_STAGES);
+const VALID_RECURRING_SERIES = new Set<string>(RECURRING_SERIES_LIST);
+const VALID_STORY_PLATFORM = new Set<string>(STORY_PLATFORM_TARGETS);
+const VALID_STORY_FORMAT = new Set<string>(STORY_FORMATS);
+const VALID_STORY_STATUS = new Set<string>(STORY_STATUSES);
+const VALID_CONTENT_OBJECTIVE = new Set<string>(CONTENT_OBJECTIVES);
+const VALID_EDITORIAL_SERIES = new Set<string>(EDITORIAL_SERIES_LIST);
+const VALID_VERIFICATION_STATUS = new Set<string>(VENUE_VERIFICATION_STATUSES);
+const VALID_LISTING_STATUS = new Set<string>(RADAA_LISTING_STATUSES);
 const VALID_APPROVAL_STATUS = new Set(['Pending', 'Approved', 'Changes needed']);
 const VALID_CONTENT_CATEGORY = new Set([
   'Discovery',
@@ -541,6 +584,37 @@ function sanitizeProjects(raw: unknown): Project[] {
     });
 }
 
+function sanitizeVenues(raw: unknown): VenueRecord[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isObject)
+    .filter((v) => asString(v.name).trim().length > 0)
+    .map((v, idx) => {
+      const ver = asString(v.verificationStatus, 'Not researched');
+      const lst = asString(v.radaaListingStatus, 'Unknown');
+      return {
+        id: asString(v.id, `ven_imp_${idx}`),
+        name: asString(v.name).trim(),
+        neighbourhood: asString(v.neighbourhood),
+        category: asString(v.category),
+        address: asString(v.address),
+        officialUrl: asString(v.officialUrl),
+        radaaListingStatus: (VALID_LISTING_STATUS.has(lst) ? lst : 'Unknown') as RadaaListingStatus,
+        whyRecommended: asString(v.whyRecommended),
+        priceRange: asString(v.priceRange),
+        researchSource: asString(v.researchSource),
+        imageSource: asString(v.imageSource),
+        imagePermission: asString(v.imagePermission),
+        verificationStatus: (VALID_VERIFICATION_STATUS.has(ver) ? ver : 'Not researched') as VenueVerificationStatus,
+        visitedByRadaa: Boolean(v.visitedByRadaa),
+        workFriendlyChecked: Boolean(v.workFriendlyChecked),
+        notes: asString(v.notes),
+        createdAt: asString(v.createdAt, new Date().toISOString()),
+        updatedAt: asString(v.updatedAt, new Date().toISOString()),
+      };
+    });
+}
+
 function sanitizeContent(raw: unknown): ContentItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -549,21 +623,61 @@ function sanitizeContent(raw: unknown): ContentItem[] {
     .map((c, idx) => {
       const perf = isObject(c.performance) ? c.performance : {};
       const platform = asString(c.platform, 'Instagram');
-      const status = asString(c.status, 'Idea');
+      const safePlatform = (VALID_PLATFORMS.has(platform) ? platform : 'Instagram') as Platform;
+      const rawPlatforms = Array.isArray(c.platforms)
+        ? (c.platforms.filter((p): p is Platform => typeof p === 'string' && VALID_PLATFORMS.has(p)) as Platform[])
+        : undefined;
+      const status = (VALID_CONTENT_STATUS.has(asString(c.status, 'Idea')) ? asString(c.status, 'Idea') : 'Idea') as ContentItem['status'];
+      const stageRaw = asString(c.stage);
+      const stage = VALID_PRODUCTION_STAGE.has(stageRaw)
+        ? (stageRaw as ProductionStage)
+        : resolveContentStage({ status, stage: undefined });
       const approval = asString(c.approvalStatus);
       const category = asString(c.category, 'Discovery');
       const priority = asString(c.priority, 'Medium');
       const showRaw = asString(c.show, 'General');
+      const seriesRaw = asString(c.editorialSeries);
+      const objectiveRaw = asString(c.objective);
+      const verificationRaw = asString(c.verificationStatus);
+      const plannedDate = asString(c.plannedDate);
+      const scheduledDate = asString(c.scheduledDate) || (status === 'Scheduled' || status === 'Published' ? plannedDate : '');
       const defaultApproval: ContentItem['approvalStatus'] =
         status === 'Ready' || status === 'Scheduled' || status === 'Published' ? 'Approved' : 'Pending';
       return {
         id: asString(c.id, `cnt_imp_${idx}`),
         title: asString(c.title),
-        platform: (VALID_PLATFORMS.has(platform) ? platform : 'Instagram') as ContentItem['platform'],
+        platform: safePlatform,
+        platforms: rawPlatforms && rawPlatforms.length > 0 ? rawPlatforms : undefined,
         format: asString(c.format, 'Post'),
         category: (VALID_CONTENT_CATEGORY.has(category) ? category : 'Discovery') as ContentItem['category'],
         show: (VALID_CONTENT_SHOWS.has(showRaw as ContentShow) ? showRaw : 'General') as ContentShow,
-        status: (VALID_CONTENT_STATUS.has(status) ? status : 'Idea') as ContentItem['status'],
+        editorialSeries: VALID_EDITORIAL_SERIES.has(seriesRaw) ? (seriesRaw as EditorialSeries) : undefined,
+        editorialConcept: asString(c.editorialConcept) || undefined,
+        description: asString(c.description) || undefined,
+        objective: VALID_CONTENT_OBJECTIVE.has(objectiveRaw) ? (objectiveRaw as ContentObjective) : undefined,
+        tags: Array.isArray(c.tags) ? asStringArray(c.tags).filter((t) => t.trim().length > 0) : undefined,
+        neighbourhood: asString(c.neighbourhood) || undefined,
+        venueIds: Array.isArray(c.venueIds) ? asStringArray(c.venueIds).filter((v) => v.trim().length > 0) : undefined,
+        researchNotes: asString(c.researchNotes) || undefined,
+        verificationStatus: VALID_VERIFICATION_STATUS.has(verificationRaw)
+          ? (verificationRaw as VenueVerificationStatus)
+          : undefined,
+        priceInfo: asString(c.priceInfo) || undefined,
+        priceSource: asString(c.priceSource) || undefined,
+        imageSource: asString(c.imageSource) || undefined,
+        imagePermission: asString(c.imagePermission) || undefined,
+        stage,
+        workflowStage: VALID_WORKFLOW_STAGE.has(asString(c.workflowStage))
+          ? (asString(c.workflowStage) as WorkflowStage)
+          : resolveWorkflowStage({ status, stage, workflowStage: undefined }),
+        socialPillar: VALID_RECURRING_SERIES.has(asString(c.socialPillar))
+          ? (asString(c.socialPillar) as RecurringSeries)
+          : undefined,
+        assetsReady: typeof c.assetsReady === 'boolean' ? c.assetsReady : undefined,
+        scheduledTime: asString(c.scheduledTime) || undefined,
+        reviewedDate: asString(c.reviewedDate) || undefined,
+        adaptedFromId: asString(c.adaptedFromId) || undefined,
+        status,
         approvalStatus: (VALID_APPROVAL_STATUS.has(approval) ? approval : defaultApproval) as ContentItem['approvalStatus'],
         priority: (VALID_PRIORITY.has(priority) ? priority : 'Medium') as ContentItem['priority'],
         targetAudience: asString(c.targetAudience),
@@ -579,8 +693,10 @@ function sanitizeContent(raw: unknown): ContentItem[] {
         callToAction: asString(c.callToAction),
         assetRef: asString(c.assetRef),
         attachments: sanitizeAttachments(c.attachments),
-        plannedDate: asString(c.plannedDate),
+        plannedDate,
+        scheduledDate: scheduledDate || undefined,
         publishedDate: asString(c.publishedDate),
+        archived: Boolean(c.archived),
         campaignId: asString(c.campaignId),
         notes: asString(c.notes),
         performance: {
@@ -590,9 +706,83 @@ function sanitizeContent(raw: unknown): ContentItem[] {
           shares: Math.max(0, asNumber(perf.shares)),
           saves: Math.max(0, asNumber(perf.saves)),
           linkClicks: Math.max(0, asNumber(perf.linkClicks)),
+          views: perf.views !== undefined ? Math.max(0, asNumber(perf.views)) : undefined,
+          likes: perf.likes !== undefined ? Math.max(0, asNumber(perf.likes)) : undefined,
+          comments: perf.comments !== undefined ? Math.max(0, asNumber(perf.comments)) : undefined,
+          profileVisits: perf.profileVisits !== undefined ? Math.max(0, asNumber(perf.profileVisits)) : undefined,
+          appConversions: perf.appConversions !== undefined ? Math.max(0, asNumber(perf.appConversions)) : undefined,
+          followerGrowth: perf.followerGrowth !== undefined ? Math.max(0, asNumber(perf.followerGrowth)) : undefined,
+          dataSource: perf.dataSource === 'connected' ? 'connected' : perf.dataSource === 'manual' ? 'manual' : undefined,
         },
         createdAt: asString(c.createdAt, new Date().toISOString()),
         updatedAt: asString(c.updatedAt, new Date().toISOString()),
+      };
+    });
+}
+
+function sanitizeStoryFrames(raw: unknown, seqId: string): StoryFrame[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isObject)
+    .map((f, idx) => {
+      const platform = asString(f.platform, 'Both');
+      const format = asString(f.format, 'image');
+      const status = asString(f.status, 'Idea');
+      return {
+        id: asString(f.id, `${seqId}_f_${idx + 1}`),
+        order: typeof f.order === 'number' && Number.isFinite(f.order) ? f.order : idx,
+        text: asString(f.text),
+        platform: (VALID_STORY_PLATFORM.has(platform) ? platform : 'Both') as StoryPlatformTarget,
+        format: (VALID_STORY_FORMAT.has(format) ? format : 'image') as StoryFormat,
+        interactivePrompt: asString(f.interactivePrompt) || undefined,
+        assetRef: asString(f.assetRef),
+        cta: asString(f.cta),
+        plannedTime: asString(f.plannedTime),
+        status: (VALID_STORY_STATUS.has(status) ? status : 'Idea') as StoryStatus,
+        notes: asString(f.notes),
+        assetsReady: typeof f.assetsReady === 'boolean' ? f.assetsReady : undefined,
+      };
+    })
+    .sort((a, b) => a.order - b.order)
+    .map((f, idx) => ({ ...f, order: idx }));
+}
+
+function sanitizeStorySequences(raw: unknown): StorySequence[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isObject)
+    .filter((s) => asString(s.title).trim().length > 0)
+    .map((s, idx) => {
+      const id = asString(s.id, `str_imp_${idx + 1}`);
+      const pillar = asString(s.pillar, 'Radaa Top 10');
+      const platform = asString(s.platform, 'Both');
+      const status = asString(s.status, 'Idea');
+      const perf = isObject(s.performance) ? s.performance : {};
+      return {
+        id,
+        title: asString(s.title),
+        dayTheme: asString(s.dayTheme),
+        pillar: (VALID_RECURRING_SERIES.has(pillar) ? pillar : 'Radaa Top 10') as RecurringSeries,
+        platform: (VALID_STORY_PLATFORM.has(platform) ? platform : 'Both') as StoryPlatformTarget,
+        scheduledDate: asString(s.scheduledDate),
+        scheduledTime: asString(s.scheduledTime, '09:00'),
+        status: (VALID_STORY_STATUS.has(status) ? status : 'Idea') as StoryStatus,
+        notes: asString(s.notes),
+        linkedContentId: asString(s.linkedContentId) || undefined,
+        frames: sanitizeStoryFrames(s.frames, id),
+        publishedDate: asString(s.publishedDate) || undefined,
+        performance: {
+          views: Math.max(0, asNumber(perf.views)),
+          replies: Math.max(0, asNumber(perf.replies)),
+          linkClicks: Math.max(0, asNumber(perf.linkClicks)),
+          pollParticipation: Math.max(0, asNumber(perf.pollParticipation)),
+          completionRate: perf.completionRate !== undefined ? Math.max(0, Math.min(100, asNumber(perf.completionRate))) : undefined,
+          forwardTaps: perf.forwardTaps !== undefined ? Math.max(0, asNumber(perf.forwardTaps)) : undefined,
+          backTaps: perf.backTaps !== undefined ? Math.max(0, asNumber(perf.backTaps)) : undefined,
+          dataSource: 'manual' as const,
+        },
+        createdAt: asString(s.createdAt, new Date().toISOString()),
+        updatedAt: asString(s.updatedAt, new Date().toISOString()),
       };
     });
 }
@@ -1129,7 +1319,34 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     };
   }
 
+  let venues: VenueRecord[] = Array.isArray(raw.venues) ? sanitizeVenues(raw.venues) : [];
+
+  // Non-destructive v5 -> v6 Content HQ additive migration:
+  // append initial Spots Editorial ideas & unverified candidate venues without overwriting user data.
+  if (prevVersion < 6) {
+    content = mergeMissingById(content, starterSpotsEditorialContent, (c) => c.title);
+    venues = mergeMissingById(venues, starterCandidateVenues, (v) => v.name);
+  } else if (!Array.isArray(raw.venues)) {
+    venues = starterCandidateVenues;
+  }
+
+  let storySequences: StorySequence[] = Array.isArray(raw.storySequences)
+    ? sanitizeStorySequences(raw.storySequences)
+    : [];
+
+  // Non-destructive v6 -> v7 Weekly Social OS additive migration:
+  // seed Mon-Sun Story sequence templates only when none exist yet.
+  if (prevVersion < 7) {
+    if (storySequences.length === 0) {
+      storySequences = createStarterStorySequences();
+    }
+  } else if (!Array.isArray(raw.storySequences)) {
+    storySequences = createStarterStorySequences();
+  }
+
   content = ensureUniqueIds(content, (c) => c.title);
+  venues = ensureUniqueIds(venues, (v) => v.name);
+  storySequences = ensureUniqueIds(storySequences, (s) => `${s.scheduledDate}:${s.title}`);
   campaigns = ensureUniqueIds(campaigns, (c) => c.name);
   projects = ensureUniqueIds(projects, (p) => p.name);
   tasks = ensureUniqueIds(tasks, (t) => t.title);
@@ -1165,6 +1382,8 @@ export function validateAndMigrateState(raw: unknown): AppState | null {
     channelPlans: sanitizeChannelPlans(raw.channelPlans, starter.channelPlans ?? []),
     founderRoutine: sanitizeFounderRoutine(raw.founderRoutine, starter.founderRoutine),
     dashboardBanners: sanitizeDashboardBanners(raw.dashboardBanners, starter.dashboardBanners ?? []),
+    venues,
+    storySequences,
     activity: ensureUniqueIds(Array.isArray(raw.activity) ? sanitizeActivity(raw.activity) : starter.activity),
   };
 }

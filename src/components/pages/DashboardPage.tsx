@@ -34,6 +34,11 @@ import {
   YAxis,
 } from 'recharts';
 import { NAIROBI_WEEKLY_RHYTHM } from '../../data/executionSeeds';
+import {
+  addDaysISO,
+  getMondayOfWeekISO,
+  resolveWorkflowStage,
+} from '../../data/weeklySocialSeeds';
 import { DEFAULT_DASHBOARD_ORDER, starterDashboardBanners } from '../../data/seedData';
 import { useGrowth } from '../../store/useGrowthStore';
 import type { ProductArea } from '../../types/growth';
@@ -89,6 +94,7 @@ export function DashboardPage() {
     latestMetrics,
     analyticsLive,
     navigate,
+    openContentHqTab,
     toggleTaskComplete,
     updateMetricSnapshot,
     addMetricSnapshot,
@@ -201,23 +207,63 @@ export function DashboardPage() {
   }, [openTasks]);
 
   const todayScheduledContent = useMemo(
-    () => state.content.filter((c) => c.plannedDate === today && c.status !== 'Published'),
+    () =>
+      state.content.filter(
+        (c) =>
+          !c.archived &&
+          (c.scheduledDate || c.plannedDate) === today &&
+          resolveWorkflowStage(c) !== 'PUBLISHED' &&
+          resolveWorkflowStage(c) !== 'REVIEWED'
+      ),
     [state.content, today]
   );
 
   const awaitingProduction = useMemo(
-    () => state.content.filter((c) => c.status === 'Idea' || c.status === 'Draft' || c.status === 'Ready'),
+    () =>
+      state.content.filter((c) => {
+        if (c.archived) return false;
+        const ws = resolveWorkflowStage(c);
+        return ws === 'IDEA' || ws === 'PLANNED' || ws === 'IN PRODUCTION' || ws === 'READY';
+      }),
     [state.content]
   );
 
   const upcomingContent = useMemo(
     () =>
       state.content
-        .filter((c) => c.plannedDate && c.plannedDate > today && c.status !== 'Published')
-        .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate))
+        .filter((c) => {
+          const d = c.scheduledDate || c.plannedDate;
+          return !c.archived && d && d > today && c.status !== 'Published';
+        })
+        .sort((a, b) => (a.scheduledDate || a.plannedDate).localeCompare(b.scheduledDate || b.plannedDate))
         .slice(0, 4),
     [state.content, today]
   );
+
+  const socialWeekStats = useMemo(() => {
+    const mon = getMondayOfWeekISO(today);
+    const sun = addDaysISO(mon, 6);
+    const inWeek = (d?: string) => Boolean(d && d >= mon && d <= sun);
+    const active = state.content.filter((c) => !c.archived);
+    const feedWeek = active.filter((c) => inWeek(c.scheduledDate || c.plannedDate));
+    const feedDone = feedWeek.filter((c) => {
+      const ws = resolveWorkflowStage(c);
+      return ws === 'PUBLISHED' || ws === 'REVIEWED';
+    }).length;
+    const stories = state.storySequences ?? [];
+    const todayStories = stories.filter((s) => s.scheduledDate === today);
+    const todayStoryFrames = todayStories.reduce((sum, s) => sum + s.frames.length, 0);
+    const weekStories = stories.filter((s) => inWeek(s.scheduledDate));
+    const weekStoriesDone = weekStories.filter((s) => s.status === 'Published' || s.status === 'Reviewed').length;
+    return {
+      feedTotal: feedWeek.length,
+      feedDone,
+      todayStoriesCount: todayStories.length,
+      todayStoryFrames,
+      weekStoriesTotal: weekStories.length,
+      weekStoriesDone,
+    };
+  }, [state.content, state.storySequences, today]);
 
   const partnerFollowUps = useMemo(
     () =>
@@ -898,34 +944,73 @@ export function DashboardPage() {
 
       case 'content':
         return (
-          <section key={id} className="surface-card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3 mb-3">
+          <section key={id} className="surface-card p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
-                <h2 className="text-[17px] font-bold text-[#111318]">Content Queue</h2>
+                <h2 className="text-[17px] font-bold text-[#111318]">Social Media Execution</h2>
                 <p className="text-xs text-[#6A707C] mt-0.5">
-                  {todayScheduledContent.length} due today · {awaitingProduction.length} awaiting production
+                  Instagram (<strong>radaa.app</strong>) · TikTok (<strong>@radaa_app</strong>)
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate('content')}
-                className="text-xs font-semibold text-[var(--brand-accent)] hover:underline cursor-pointer whitespace-nowrap"
-              >
-                Studio
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openContentHqTab('stories')}
+                  className="min-h-[34px] px-3 rounded-lg border border-[#E6E8EE] bg-white hover:bg-[#F5F6FA] text-xs font-semibold text-[#111318] cursor-pointer whitespace-nowrap"
+                >
+                  Stories
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openContentHqTab('weekly')}
+                  className="min-h-[34px] px-3 rounded-lg bg-[#111318] hover:bg-[#23262F] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  Weekly Calendar
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <div className="text-xs font-bold text-[#3E434E] mb-2">Upcoming on calendar</div>
-                {upcomingContent.length === 0 ? (
-                  <p className="text-xs text-[#6A707C] py-2">Assign dates in Calendar to see upcoming posts.</p>
+              {/* TODAY */}
+              <div className="rounded-xl bg-[#FAFBFD] border border-[#ECEEF2] p-3.5 space-y-3">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[var(--brand-accent)]">
+                  Today
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-lg bg-white border border-[#E6E8EE] px-2.5 py-2">
+                    <div className="text-[10px] text-[#6A707C]">Feed due</div>
+                    <div className="text-lg font-extrabold font-mono-num text-[#111318]">
+                      {todayScheduledContent.length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-[#E6E8EE] px-2.5 py-2">
+                    <div className="text-[10px] text-[#6A707C]">Stories</div>
+                    <div className="text-lg font-extrabold font-mono-num text-[#2563EB]">
+                      {socialWeekStats.todayStoryFrames}
+                    </div>
+                    <div className="text-[9px] text-[#6A707C]">
+                      {socialWeekStats.todayStoriesCount} seq
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-[#E6E8EE] px-2.5 py-2">
+                    <div className="text-[10px] text-[#6A707C]">Awaiting</div>
+                    <div className="text-lg font-extrabold font-mono-num text-[#111318]">
+                      {awaitingProduction.length}
+                    </div>
+                  </div>
+                </div>
+                {todayScheduledContent.length === 0 ? (
+                  <p className="text-xs text-[#6A707C]">No feed posts left to publish today.</p>
                 ) : (
                   <ul className="divide-y divide-[#ECEEF2]">
-                    {upcomingContent.map((item) => (
-                      <li key={item.id} className="py-2 flex items-center justify-between gap-3">
+                    {todayScheduledContent.slice(0, 3).map((item) => (
+                      <li key={item.id} className="py-1.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#111318] truncate">{item.title}</div>
-                          <div className="text-xs text-[#6A707C]">{item.platform} · {formatShortDate(item.plannedDate)}</div>
+                          <div className="text-xs font-bold text-[#111318] truncate">{item.title}</div>
+                          <div className="text-[10px] text-[#6A707C]">
+                            {item.platform} · {item.format}{item.scheduledTime ? ` · ${item.scheduledTime}` : ''}
+                          </div>
                         </div>
                         <StatusText label={item.status} tone={contentStatusTone(item.status)} />
                       </li>
@@ -933,19 +1018,49 @@ export function DashboardPage() {
                   </ul>
                 )}
               </div>
-              <div>
-                <div className="text-xs font-bold text-[#3E434E] mb-2">Awaiting production</div>
-                <ul className="divide-y divide-[#ECEEF2]">
-                  {awaitingProduction.slice(0, 4).map((item) => (
-                    <li key={item.id} className="py-2 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[#111318] truncate">{item.title}</div>
-                        <div className="text-xs text-[#6A707C]">{item.platform} · {item.format}</div>
-                      </div>
-                      <StatusText label={item.status} tone={contentStatusTone(item.status)} />
-                    </li>
-                  ))}
-                </ul>
+
+              {/* THIS WEEK */}
+              <div className="rounded-xl bg-[#FAFBFD] border border-[#ECEEF2] p-3.5 space-y-3">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#3E434E]">
+                  This Week
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-medium text-[#3E434E]">Feed &amp; video progress</span>
+                      <span className="font-bold font-mono-num text-[#111318]">
+                        {socialWeekStats.feedDone}/{socialWeekStats.feedTotal}
+                      </span>
+                    </div>
+                    <ProgressBar value={socialWeekStats.feedDone} max={Math.max(1, socialWeekStats.feedTotal)} />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-medium text-[#3E434E]">Stories progress</span>
+                      <span className="font-bold font-mono-num text-[#111318]">
+                        {socialWeekStats.weekStoriesDone}/{socialWeekStats.weekStoriesTotal}
+                      </span>
+                    </div>
+                    <ProgressBar value={socialWeekStats.weekStoriesDone} max={Math.max(1, socialWeekStats.weekStoriesTotal)} />
+                  </div>
+                </div>
+                {upcomingContent.length === 0 ? (
+                  <p className="text-xs text-[#6A707C]">Schedule upcoming posts in Weekly Calendar.</p>
+                ) : (
+                  <ul className="divide-y divide-[#ECEEF2]">
+                    {upcomingContent.slice(0, 3).map((item) => (
+                      <li key={item.id} className="py-1.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#111318] truncate">{item.title}</div>
+                          <div className="text-[10px] text-[#6A707C]">
+                            {item.platform} · {formatShortDate(item.scheduledDate || item.plannedDate)}
+                          </div>
+                        </div>
+                        <StatusText label={item.status} tone={contentStatusTone(item.status)} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           </section>

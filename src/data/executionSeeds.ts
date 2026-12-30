@@ -20,13 +20,13 @@ export const NAIROBI_WEEKLY_RHYTHM: {
   platforms: string;
   focus: string;
 }[] = [
-  { dayIndex: 0, dayName: 'Monday', theme: 'Weekly Events & Movies Reset', platforms: 'Instagram · Facebook · WhatsApp · X', focus: 'Events Worth Checking Out This Week + Midweek Cinema Guide' },
-  { dayIndex: 1, dayName: 'Tuesday', theme: 'Spots & Hidden Gems (Radaa Finds)', platforms: 'TikTok · Instagram · YouTube Shorts', focus: 'Cafes, quiet coworking corners, brunch & neighborhood discovery' },
-  { dayIndex: 2, dayName: 'Wednesday', theme: 'Dates, Food & Midweek Moves', platforms: 'Instagram · TikTok · X', focus: 'Date Bila Pressure, Soft Life Wednesday & midweek spots' },
-  { dayIndex: 3, dayName: 'Thursday', theme: 'Weekend Planning & Creator Collabs', platforms: 'Instagram · TikTok · WhatsApp · Facebook', focus: 'Things To Do This Weekend + Creator-led spot previews' },
-  { dayIndex: 4, dayName: 'Friday', theme: "What's the Move? & Nightlife", platforms: 'TikTok · X · Instagram Stories · WhatsApp', focus: 'Nairobi After Dark, open Radas & live Friday check-ins' },
-  { dayIndex: 5, dayName: 'Saturday', theme: 'Outside with Radaa & Group Outings', platforms: 'TikTok · Instagram · WhatsApp', focus: 'Live weekend spots, Choma Na Crew Yako, activities & movies' },
-  { dayIndex: 6, dayName: 'Sunday', theme: 'Brunch, Recovery & Founder Metrics', platforms: 'Instagram · TikTok · Founder HQ', focus: 'Brunch spotlights, soft Sunday plans & Weekly Growth Review' },
+  { dayIndex: 0, dayName: 'Monday', theme: "What's Happening This Week?", platforms: 'Instagram · TikTok · Stories', focus: 'Radaa Top 10 Events This Week + In Cinema This Week' },
+  { dayIndex: 1, dayName: 'Tuesday', theme: 'Where To Go When...', platforms: 'Instagram · Stories', focus: 'Occasion-based venue recommendation carousel' },
+  { dayIndex: 2, dayName: 'Wednesday', theme: 'Radaa Finds', platforms: 'TikTok · Instagram Reels · Stories', focus: 'Short-form Nairobi discovery & hidden gems' },
+  { dayIndex: 3, dayName: 'Thursday', theme: 'The Radaa Shortlist', platforms: 'Instagram · Stories', focus: 'Comparison-based recommendation carousel' },
+  { dayIndex: 4, dayName: 'Friday', theme: 'Weekend Rada', platforms: 'Instagram · TikTok · Stories', focus: 'Radaa Top 10 Events This Weekend + In Cinema This Weekend' },
+  { dayIndex: 5, dayName: 'Saturday', theme: 'Your Next Move', platforms: 'Instagram · Stories', focus: 'Experience-led carousel (Date Bila Pressure, Choma Na Crew Yako, Nairobi After Dark)' },
+  { dayIndex: 6, dayName: 'Sunday', theme: 'The Radaa Community', platforms: 'Instagram · TikTok · Stories', focus: 'Lighter community day — polls, audience recs & next-week tease' },
 ];
 
 export const WEEKLY_REVIEW_QUESTIONS: { key: string; label: string; placeholder: string }[] = [

@@ -45,7 +45,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Home', shortLabel: 'Home', icon: Home, iconWell: 'bg-[#FFF3EC] text-[#E85000]', group: 'Overview' },
   { id: 'strategy', label: 'Strategy & Vision', shortLabel: 'Strategy', icon: Compass, iconWell: 'bg-[#FFF3EC] text-[#E85000]', group: 'Overview' },
   { id: 'community', label: 'Community & Growth', shortLabel: 'Community', icon: Users, iconWell: 'bg-[#ECFDF5] text-[#059669]', group: 'Growth & Marketing' },
-  { id: 'content', label: 'Content Studio', shortLabel: 'Content', icon: FileText, iconWell: 'bg-[#EFF6FF] text-[#2563EB]', group: 'Growth & Marketing' },
+  { id: 'content', label: 'Content HQ', shortLabel: 'Content HQ', icon: FileText, iconWell: 'bg-[#EFF6FF] text-[#2563EB]', group: 'Growth & Marketing' },
   { id: 'planner', label: 'Content Calendar', shortLabel: 'Calendar', icon: CalendarDays, iconWell: 'bg-[#FFFBEB] text-[#D97706]', group: 'Growth & Marketing' },
   { id: 'campaigns', label: 'Campaigns', shortLabel: 'Campaigns', icon: Megaphone, iconWell: 'bg-[#FEF2F2] text-[#DC2626]', group: 'Growth & Marketing' },
   { id: 'partnerships', label: 'Partnerships CRM', shortLabel: 'Partners', icon: Handshake, iconWell: 'bg-[#ECFDF5] text-[#059669]', group: 'Growth & Marketing' },

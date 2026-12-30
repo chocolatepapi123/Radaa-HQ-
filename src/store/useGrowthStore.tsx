@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveContentStage, stageToContentStatus } from '../data/contentHqSeeds';
+import { computeSequenceStatus, workflowStageToLegacyFields } from '../data/weeklySocialSeeds';
 import { createStarterState, starterDashboardBanners } from '../data/seedData';
 import { useAnalyticsIntegrations } from '../hooks/useAnalyticsIntegrations';
 import { consumeOverlayForNavigation, subscribeRoutePopState } from '../hooks/useBackHandler';
@@ -9,6 +11,7 @@ import type {
   Campaign,
   ChannelPlan,
   ChannelTargets,
+  ContentHqTab,
   ContentItem,
   ContentStatus,
   DashboardBanner,
@@ -23,16 +26,21 @@ import type {
   NinetyDayTargets,
   Partnership,
   PeriodicReview,
+  Platform,
   ProductBug,
   ProductFeature,
   ProductRelease,
+  ProductionStage,
   Project,
   QuickCreateTarget,
   ReferralProgramItem,
   RevenueStream,
+  StorySequence,
   StrategyData,
   TaskItem,
   UserFeedback,
+  VenueRecord,
+  WorkflowStage,
 } from '../types/growth';
 import { applyAccentCssVars } from '../utils/colorExtract';
 import { getTodayISO, makeId } from '../utils/dates';
@@ -102,8 +110,24 @@ interface GrowthContextValue {
   addContent: (item: Omit<ContentItem, 'id' | 'createdAt' | 'updatedAt'>) => ContentItem;
   updateContent: (id: string, patch: Partial<ContentItem>) => void;
   updateContentStatus: (id: string, status: ContentStatus) => void;
+  moveContentStage: (id: string, stage: ProductionStage, scheduledDateOverride?: string) => void;
+  moveContentWorkflowStage: (id: string, workflowStage: WorkflowStage, scheduledDateOverride?: string) => void;
+  duplicateContentForPlatform: (id: string, targetPlatform: Platform) => ContentItem | null;
   deleteContent: (id: string) => void;
   convertContentToTask: (contentId: string) => TaskItem | null;
+  // Content HQ Tab Deep-Link
+  contentHqTab: ContentHqTab;
+  setContentHqTab: (tab: ContentHqTab) => void;
+  openContentHqTab: (tab: ContentHqTab) => void;
+  // Story Sequences (Stories Planner)
+  addStorySequence: (item: Omit<StorySequence, 'id' | 'createdAt' | 'updatedAt'>) => StorySequence;
+  updateStorySequence: (id: string, patch: Partial<StorySequence>) => void;
+  deleteStorySequence: (id: string) => void;
+  moveStoryFrame: (sequenceId: string, frameId: string, direction: 'up' | 'down') => void;
+  // Venues (Spots Editorial Research)
+  addVenue: (item: Omit<VenueRecord, 'id' | 'createdAt' | 'updatedAt'>) => VenueRecord;
+  updateVenue: (id: string, patch: Partial<VenueRecord>) => void;
+  deleteVenue: (id: string) => void;
   // Campaigns
   addCampaign: (item: Omit<Campaign, 'id' | 'createdAt' | 'updatedAt'>) => Campaign;
   updateCampaign: (id: string, patch: Partial<Campaign>) => void;
@@ -209,6 +233,7 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
     return null;
   });
   const [quickCreate, setQuickCreate] = useState<QuickCreateTarget>(null);
+  const [contentHqTab, setContentHqTab] = useState<ContentHqTab>('weekly');
   const analyticsLive = useAnalyticsIntegrations();
   const [historyDepth, setHistoryDepth] = useState<number>(0);
   const historyDepthRef = useRef<number>(0);
@@ -552,18 +577,362 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => {
         const target = prev.content.find((c) => c.id === id);
         if (!target) return prev;
+        const nextStage = resolveContentStage({ status, stage: undefined });
+        const keptScheduled =
+          target.scheduledDate || target.plannedDate || (status === 'Scheduled' ? today : '');
         return {
           ...prev,
           lastUpdated: now,
           content: prev.content.map((c) =>
             c.id === id
-              ? { ...c, status, publishedDate: status === 'Published' ? c.publishedDate || today : c.publishedDate, updatedAt: now }
+              ? {
+                  ...c,
+                  status,
+                  stage: nextStage,
+                  plannedDate: status === 'Scheduled' ? keptScheduled : c.plannedDate,
+                  scheduledDate:
+                    status === 'Scheduled' || status === 'Published'
+                      ? keptScheduled || c.scheduledDate
+                      : c.scheduledDate,
+                  publishedDate: status === 'Published' ? c.publishedDate || today : c.publishedDate,
+                  updatedAt: now,
+                }
               : c
           ),
-          activity: prependActivity(prev.activity, `Moved to ${status}`, 'Content Studio', target.title),
+          activity: prependActivity(prev.activity, `Moved to ${status}`, 'Content HQ', target.title),
         };
       });
       showToast(`Status changed to ${status}.`);
+    },
+    [showToast]
+  );
+
+  const moveContentStage = useCallback(
+    (id: string, stage: ProductionStage, scheduledDateOverride?: string) => {
+      const now = new Date().toISOString();
+      const today = getTodayISO();
+      setState((prev) => {
+        const target = prev.content.find((c) => c.id === id);
+        if (!target) return prev;
+        const status = stageToContentStatus(stage);
+        const nextPlanned =
+          stage === 'Scheduled'
+            ? scheduledDateOverride || target.scheduledDate || target.plannedDate || today
+            : target.plannedDate || target.scheduledDate || '';
+        const nextScheduled =
+          stage === 'Scheduled'
+            ? nextPlanned
+            : stage === 'Published'
+              ? target.scheduledDate || target.plannedDate || ''
+              : target.scheduledDate;
+        const nextPublished =
+          stage === 'Published' ? target.publishedDate || today : target.publishedDate;
+        return {
+          ...prev,
+          lastUpdated: now,
+          content: prev.content.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  stage,
+                  status,
+                  plannedDate: stage === 'Scheduled' ? nextPlanned : c.plannedDate,
+                  scheduledDate: nextScheduled || undefined,
+                  publishedDate: nextPublished,
+                  updatedAt: now,
+                }
+              : c
+          ),
+          activity: prependActivity(prev.activity, `Moved to ${stage}`, 'Content HQ', target.title),
+        };
+      });
+      showToast(
+        stage === 'Scheduled'
+          ? 'Scheduled — now visible in Content Calendar.'
+          : stage === 'Published'
+            ? 'Marked Published — scheduled date preserved.'
+            : `Moved to ${stage}.`
+      );
+    },
+    [showToast]
+  );
+
+  const openContentHqTab = useCallback(
+    (tab: ContentHqTab) => {
+      setContentHqTab(tab);
+      navigate('content');
+    },
+    [navigate]
+  );
+
+  const moveContentWorkflowStage = useCallback(
+    (id: string, workflowStage: WorkflowStage, scheduledDateOverride?: string) => {
+      const now = new Date().toISOString();
+      const today = getTodayISO();
+      setState((prev) => {
+        const target = prev.content.find((c) => c.id === id);
+        if (!target) return prev;
+        const nextScheduled =
+          scheduledDateOverride || target.scheduledDate || target.plannedDate || (workflowStage === 'PLANNED' ? today : '');
+        const hasDate = Boolean(nextScheduled);
+        const mapped = workflowStageToLegacyFields(workflowStage, hasDate);
+        const nextPublished =
+          workflowStage === 'PUBLISHED' || workflowStage === 'REVIEWED'
+            ? target.publishedDate || today
+            : target.publishedDate;
+        const nextReviewed = workflowStage === 'REVIEWED' ? target.reviewedDate || today : target.reviewedDate;
+        const nextAssetsReady =
+          workflowStage === 'READY' || workflowStage === 'PUBLISHED' || workflowStage === 'REVIEWED'
+            ? true
+            : target.assetsReady;
+        return {
+          ...prev,
+          lastUpdated: now,
+          content: prev.content.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  workflowStage,
+                  stage: mapped.stage,
+                  status: mapped.status,
+                  plannedDate: workflowStage === 'PLANNED' && scheduledDateOverride ? scheduledDateOverride : c.plannedDate || (workflowStage === 'PLANNED' ? nextScheduled : c.plannedDate),
+                  scheduledDate: nextScheduled || c.scheduledDate,
+                  publishedDate: nextPublished,
+                  reviewedDate: nextReviewed,
+                  assetsReady: nextAssetsReady,
+                  updatedAt: now,
+                }
+              : c
+          ),
+          activity: prependActivity(prev.activity, `Workflow → ${workflowStage}`, 'Content Studio', target.title),
+        };
+      });
+      showToast(`Moved to ${workflowStage}.`);
+    },
+    [showToast]
+  );
+
+  const duplicateContentForPlatform = useCallback(
+    (id: string, targetPlatform: Platform): ContentItem | null => {
+      const source = latestStateRef.current.content.find((c) => c.id === id);
+      if (!source) return null;
+      const now = new Date().toISOString();
+      const adaptedFormat =
+        targetPlatform === 'TikTok'
+          ? 'TikTok video'
+          : targetPlatform === 'Instagram'
+            ? 'Carousel'
+            : source.format;
+      const created: ContentItem = {
+        ...source,
+        id: makeId('cnt'),
+        title: `${source.title} (${targetPlatform} cut)`,
+        platform: targetPlatform,
+        platforms: [targetPlatform],
+        format: adaptedFormat,
+        adaptedFromId: source.id,
+        workflowStage: 'PLANNED',
+        stage: 'Design',
+        status: 'Draft',
+        assetsReady: false,
+        publishedDate: '',
+        reviewedDate: undefined,
+        notes: targetPlatform === 'TikTok'
+          ? `TikTok adaptation of "${source.title}". Rewrite hook for first 2 seconds & keep casual discovery pacing.`
+          : `Instagram adaptation of "${source.title}". Polish slides/caption & add venue tags + save CTA.`,
+        performance: {
+          reach: 0,
+          impressions: 0,
+          engagement: 0,
+          shares: 0,
+          saves: 0,
+          linkClicks: 0,
+          views: 0,
+          likes: 0,
+          comments: 0,
+          profileVisits: 0,
+          followerGrowth: 0,
+          dataSource: 'manual',
+        },
+        createdAt: now,
+        updatedAt: now,
+      };
+      setState((prev) => ({
+        ...prev,
+        lastUpdated: now,
+        content: [created, ...prev.content],
+        activity: prependActivity(prev.activity, `Adapted for ${targetPlatform}`, 'Content Studio', created.title),
+      }));
+      showToast(`Created separate ${targetPlatform} adaptation.`);
+      return created;
+    },
+    [showToast]
+  );
+
+  // Story Sequences CRUD (Stories Planner)
+  const addStorySequence = useCallback(
+    (item: Omit<StorySequence, 'id' | 'createdAt' | 'updatedAt'>): StorySequence => {
+      const now = new Date().toISOString();
+      const created: StorySequence = {
+        ...item,
+        id: makeId('str'),
+        frames: item.frames.map((f, idx) => ({ ...f, order: idx })),
+        createdAt: now,
+        updatedAt: now,
+      };
+      setState((prev) => ({
+        ...prev,
+        lastUpdated: now,
+        storySequences: [created, ...(prev.storySequences ?? [])],
+        activity: prependActivity(prev.activity, 'Added Story sequence', 'Stories Planner', created.title),
+      }));
+      showToast('Story sequence saved.');
+      return created;
+    },
+    [showToast]
+  );
+
+  const updateStorySequence = useCallback(
+    (id: string, patch: Partial<StorySequence>) => {
+      const now = new Date().toISOString();
+      const today = getTodayISO();
+      setState((prev) => {
+        const list = prev.storySequences ?? [];
+        const target = list.find((s) => s.id === id);
+        if (!target) return prev;
+        const nextFrames = patch.frames
+          ? patch.frames.map((f, idx) => ({ ...f, order: idx }))
+          : target.frames;
+        const nextStatus = patch.status ?? computeSequenceStatus(nextFrames, target.status);
+        const nextPublishedDate =
+          nextStatus === 'Published' || nextStatus === 'Reviewed'
+            ? patch.publishedDate ?? target.publishedDate ?? today
+            : patch.publishedDate ?? target.publishedDate;
+        return {
+          ...prev,
+          lastUpdated: now,
+          storySequences: list.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  ...patch,
+                  frames: nextFrames,
+                  status: nextStatus,
+                  publishedDate: nextPublishedDate,
+                  updatedAt: now,
+                }
+              : s
+          ),
+          activity: prependActivity(prev.activity, 'Updated Story sequence', 'Stories Planner', patch.title ?? target.title),
+        };
+      });
+      showToast('Story sequence updated.');
+    },
+    [showToast]
+  );
+
+  const deleteStorySequence = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const list = prev.storySequences ?? [];
+        const target = list.find((s) => s.id === id);
+        return {
+          ...prev,
+          lastUpdated: now,
+          storySequences: list.filter((s) => s.id !== id),
+          activity: target ? prependActivity(prev.activity, 'Deleted Story sequence', 'Stories Planner', target.title) : prev.activity,
+        };
+      });
+      showToast('Story sequence deleted.', 'info');
+    },
+    [showToast]
+  );
+
+  const moveStoryFrame = useCallback(
+    (sequenceId: string, frameId: string, direction: 'up' | 'down') => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const list = prev.storySequences ?? [];
+        return {
+          ...prev,
+          lastUpdated: now,
+          storySequences: list.map((seq) => {
+            if (seq.id !== sequenceId) return seq;
+            const idx = seq.frames.findIndex((f) => f.id === frameId);
+            if (idx < 0) return seq;
+            const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+            if (targetIdx < 0 || targetIdx >= seq.frames.length) return seq;
+            const next = [...seq.frames];
+            const [moved] = next.splice(idx, 1);
+            next.splice(targetIdx, 0, moved);
+            return {
+              ...seq,
+              frames: next.map((f, i) => ({ ...f, order: i })),
+              updatedAt: now,
+            };
+          }),
+        };
+      });
+    },
+    []
+  );
+
+  // Venues CRUD (Spots Editorial research)
+  const addVenue = useCallback(
+    (item: Omit<VenueRecord, 'id' | 'createdAt' | 'updatedAt'>): VenueRecord => {
+      const now = new Date().toISOString();
+      const created: VenueRecord = { ...item, id: makeId('ven'), createdAt: now, updatedAt: now };
+      setState((prev) => ({
+        ...prev,
+        lastUpdated: now,
+        venues: [created, ...(prev.venues ?? [])],
+        activity: prependActivity(prev.activity, 'Added venue', 'Content HQ · Venues', created.name),
+      }));
+      showToast('Venue added for research.');
+      return created;
+    },
+    [showToast]
+  );
+
+  const updateVenue = useCallback(
+    (id: string, patch: Partial<VenueRecord>) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const list = prev.venues ?? [];
+        const target = list.find((v) => v.id === id);
+        if (!target) return prev;
+        return {
+          ...prev,
+          lastUpdated: now,
+          venues: list.map((v) => (v.id === id ? { ...v, ...patch, updatedAt: now } : v)),
+          activity: prependActivity(prev.activity, 'Updated venue', 'Content HQ · Venues', patch.name ?? target.name),
+        };
+      });
+      showToast('Venue updated.');
+    },
+    [showToast]
+  );
+
+  const deleteVenue = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const list = prev.venues ?? [];
+        const target = list.find((v) => v.id === id);
+        return {
+          ...prev,
+          lastUpdated: now,
+          venues: list.filter((v) => v.id !== id),
+          content: prev.content.map((c) =>
+            c.venueIds?.includes(id)
+              ? { ...c, venueIds: c.venueIds.filter((vid) => vid !== id), updatedAt: now }
+              : c
+          ),
+          activity: target ? prependActivity(prev.activity, 'Removed venue', 'Content HQ · Venues', target.name) : prev.activity,
+        };
+      });
+      showToast('Venue removed.');
     },
     [showToast]
   );
@@ -1569,8 +1938,21 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       addContent,
       updateContent,
       updateContentStatus,
+      moveContentStage,
+      moveContentWorkflowStage,
+      duplicateContentForPlatform,
       deleteContent,
       convertContentToTask,
+      contentHqTab,
+      setContentHqTab,
+      openContentHqTab,
+      addStorySequence,
+      updateStorySequence,
+      deleteStorySequence,
+      moveStoryFrame,
+      addVenue,
+      updateVenue,
+      deleteVenue,
       addCampaign,
       updateCampaign,
       deleteCampaign,
@@ -1658,8 +2040,21 @@ export function GrowthProvider({ children }: { children: React.ReactNode }) {
       addContent,
       updateContent,
       updateContentStatus,
+      moveContentStage,
+      moveContentWorkflowStage,
+      duplicateContentForPlatform,
       deleteContent,
       convertContentToTask,
+      contentHqTab,
+      setContentHqTab,
+      openContentHqTab,
+      addStorySequence,
+      updateStorySequence,
+      deleteStorySequence,
+      moveStoryFrame,
+      addVenue,
+      updateVenue,
+      deleteVenue,
       addCampaign,
       updateCampaign,
       deleteCampaign,

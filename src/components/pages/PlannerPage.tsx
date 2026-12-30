@@ -1,8 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Filter, Flag, Handshake, Plus, Search } from 'lucide-react';
+import {
+  CONTENT_OBJECTIVES,
+  EDITORIAL_SERIES_LIST,
+  getItemPlatforms,
+  resolveContentStage,
+} from '../../data/contentHqSeeds';
 import { NAIROBI_WEEKLY_RHYTHM } from '../../data/executionSeeds';
 import { useGrowth } from '../../store/useGrowthStore';
-import type { ContentItem, ContentStatus, Platform } from '../../types/growth';
+import type { ContentItem, ContentObjective, ContentStatus, EditorialSeries, Platform } from '../../types/growth';
 import { formatFullDate, formatShortDate, getCalendarCells, getNairobiWeekdayIndex, getTodayISO } from '../../utils/dates';
 import { Modal } from '../ui/Modal';
 import {
@@ -17,7 +23,7 @@ import {
 
 type PlannerView = 'Day' | 'Month' | 'All';
 type CalendarCategory = 'All' | 'Content' | 'Tasks' | 'Follow-ups' | 'Milestones';
-const PLATFORMS: Array<'All' | Platform> = ['All', 'Instagram', 'TikTok', 'Facebook', 'WhatsApp', 'YouTube', 'X', 'Google Search', 'Other'];
+const PLATFORMS: Array<'All' | Platform> = ['All', 'Instagram', 'TikTok', 'X', 'WhatsApp', 'Facebook', 'YouTube', 'Google Search', 'Other'];
 const STATUS_BUTTONS: ContentStatus[] = ['Idea', 'Draft', 'Ready', 'Scheduled', 'Published'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -52,6 +58,9 @@ export function PlannerPage() {
   const [view, setView] = useState<PlannerView>('Day');
   const [categoryFilter, setCategoryFilter] = useState<CalendarCategory>('All');
   const [platformFilter, setPlatformFilter] = useState<'All' | Platform>('All');
+  const [seriesFilter, setSeriesFilter] = useState<'All' | EditorialSeries>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | ContentStatus>('All');
+  const [objectiveFilter, setObjectiveFilter] = useState<'All' | ContentObjective>('All');
   const [showFilterBar, setShowFilterBar] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -70,16 +79,23 @@ export function PlannerPage() {
   const filteredContent = useMemo(() => {
     const q = search.trim().toLowerCase();
     return state.content.filter((c) => {
-      if (platformFilter !== 'All' && c.platform !== platformFilter) return false;
-      if (q && !`${c.title} ${c.platform} ${c.format} ${c.show || ''}`.toLowerCase().includes(q)) return false;
+      if (c.archived) return false;
+      if (platformFilter !== 'All' && !getItemPlatforms(c).includes(platformFilter)) return false;
+      if (seriesFilter !== 'All' && c.editorialSeries !== seriesFilter) return false;
+      if (statusFilter !== 'All' && c.status !== statusFilter) return false;
+      if (objectiveFilter !== 'All' && c.objective !== objectiveFilter) return false;
+      if (q && !`${c.title} ${getItemPlatforms(c).join(' ')} ${c.format} ${c.show || ''} ${c.editorialSeries || ''} ${c.objective || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [state.content, platformFilter, search]);
+  }, [state.content, platformFilter, seriesFilter, statusFilter, objectiveFilter, search]);
 
   const byDateMap = useMemo(() => {
     const map = new Map<string, ContentItem[]>();
     filteredContent.forEach((item) => {
-      const key = item.status === 'Published' ? item.publishedDate || item.plannedDate : item.plannedDate;
+      const key =
+        item.status === 'Published'
+          ? item.publishedDate || item.scheduledDate || item.plannedDate
+          : item.scheduledDate || item.plannedDate;
       if (!key) return;
       const list = map.get(key) ?? [];
       list.push(item);
@@ -267,21 +283,48 @@ export function PlannerPage() {
       </div>
 
       {showFilterBar && (
-        <div className="surface-card p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="surface-card p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search scheduled posts..."
-            className="h-10 px-4 rounded-full bg-[#F3F4F6] text-sm text-[#111318] focus:outline-none"
+            placeholder="Search posts & features..."
+            className="h-10 px-4 rounded-xl bg-[#F3F4F6] text-sm text-[#111318] focus:outline-none"
           />
           <select
             value={platformFilter}
             onChange={(e) => setPlatformFilter(e.target.value as 'All' | Platform)}
             aria-label="Filter by platform"
-            className="h-10 px-4 rounded-full bg-[#F3F4F6] text-xs font-semibold text-[#111318] focus:outline-none"
+            className="h-10 px-3 rounded-xl bg-[#F3F4F6] text-xs font-semibold text-[#111318] focus:outline-none"
           >
             {PLATFORMS.map((p) => <option key={p} value={p}>{p === 'All' ? 'All platforms' : p}</option>)}
+          </select>
+          <select
+            value={seriesFilter}
+            onChange={(e) => setSeriesFilter(e.target.value as 'All' | EditorialSeries)}
+            aria-label="Filter by editorial series"
+            className="h-10 px-3 rounded-xl bg-[#F3F4F6] text-xs font-semibold text-[#111318] focus:outline-none"
+          >
+            <option value="All">All series</option>
+            {EDITORIAL_SERIES_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'All' | ContentStatus)}
+            aria-label="Filter by status"
+            className="h-10 px-3 rounded-xl bg-[#F3F4F6] text-xs font-semibold text-[#111318] focus:outline-none"
+          >
+            <option value="All">All statuses</option>
+            {STATUS_BUTTONS.map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
+          <select
+            value={objectiveFilter}
+            onChange={(e) => setObjectiveFilter(e.target.value as 'All' | ContentObjective)}
+            aria-label="Filter by objective"
+            className="h-10 px-3 rounded-xl bg-[#F3F4F6] text-xs font-semibold text-[#111318] focus:outline-none"
+          >
+            <option value="All">All objectives</option>
+            {CONTENT_OBJECTIVES.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </div>
       )}
@@ -575,11 +618,24 @@ export function PlannerPage() {
                         <div className="text-[15px] font-bold text-[#111318] leading-snug">{item.title}</div>
                         <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-0.5 text-xs">
                           <span className="font-semibold text-[var(--brand-accent)]">
-                            {item.platform} · {item.format}{item.show && item.show !== 'General' ? ` · ${item.show}` : ''}
+                            {getItemPlatforms(item).join(', ')} · {item.format}
+                            {item.editorialSeries
+                              ? ` · ${item.editorialSeries}`
+                              : item.show && item.show !== 'General'
+                                ? ` · ${item.show}`
+                                : ''}
                           </span>
-                          <span className="text-[#6A707C] inline-flex items-center gap-1">
+                          <span className="text-[#6A707C]">
+                            {resolveContentStage(item)}
+                            {item.objective ? ` · ${item.objective}` : ''}
+                          </span>
+                          <span className="text-[#6A707C] inline-flex items-center gap-1 font-mono-num">
                             <CalendarDays className="w-3 h-3" />
-                            {item.plannedDate ? formatShortDate(item.plannedDate) : 'Unscheduled'}
+                            {item.status === 'Published' && item.publishedDate
+                              ? `Pub ${formatShortDate(item.publishedDate)}${item.scheduledDate || item.plannedDate ? ` (sched. ${formatShortDate(item.scheduledDate || item.plannedDate)})` : ''}`
+                              : item.scheduledDate || item.plannedDate
+                                ? formatShortDate(item.scheduledDate || item.plannedDate)
+                                : 'Unscheduled'}
                           </span>
                         </div>
                       </div>

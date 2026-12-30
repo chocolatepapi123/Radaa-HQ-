@@ -25,6 +25,145 @@ export type Platform =
 
 export type ContentStatus = 'Idea' | 'Draft' | 'Ready' | 'Scheduled' | 'Published';
 
+export type ProductionStage =
+  | 'Idea'
+  | 'Research'
+  | 'Verification'
+  | 'Design'
+  | 'Review'
+  | 'Scheduled'
+  | 'Published';
+
+export type ContentObjective =
+  | 'Awareness'
+  | 'Engagement'
+  | 'Discovery'
+  | 'Acquisition'
+  | 'Retention';
+
+export type EditorialSeries =
+  | 'Places Worth Knowing'
+  | 'Where To Go When…'
+  | 'The Radaa Shortlist'
+  | 'Nairobi, Explored';
+
+export type WorkflowStage =
+  | 'IDEA'
+  | 'PLANNED'
+  | 'IN PRODUCTION'
+  | 'READY'
+  | 'PUBLISHED'
+  | 'REVIEWED';
+
+export type RecurringSeries =
+  | 'Radaa Top 10'
+  | 'Where To Go When...'
+  | 'The Radaa Shortlist'
+  | 'Radaa Finds'
+  | 'Your Next Move'
+  | 'Radaa Community';
+
+export type StoryPlatformTarget = 'Instagram' | 'TikTok' | 'Both';
+
+export type StoryFormat =
+  | 'image'
+  | 'video'
+  | 'text'
+  | 'poll'
+  | 'question'
+  | 'countdown'
+  | 'repost'
+  | 'link';
+
+export type StoryStatus = 'Idea' | 'Awaiting Asset' | 'Ready' | 'Published' | 'Reviewed';
+
+export interface StoryFrame {
+  id: string;
+  order: number;
+  text: string;
+  platform: StoryPlatformTarget;
+  format: StoryFormat;
+  interactivePrompt?: string;
+  assetRef: string;
+  cta: string;
+  plannedTime: string;
+  status: StoryStatus;
+  notes: string;
+  assetsReady?: boolean;
+}
+
+export interface StoryPerformance {
+  views: number;
+  replies: number;
+  linkClicks: number;
+  pollParticipation: number;
+  completionRate?: number;
+  forwardTaps?: number;
+  backTaps?: number;
+  dataSource: 'manual';
+}
+
+export interface StorySequence {
+  id: string;
+  title: string;
+  dayTheme: string;
+  pillar: RecurringSeries;
+  platform: StoryPlatformTarget;
+  scheduledDate: string; // YYYY-MM-DD
+  scheduledTime: string; // HH:mm
+  status: StoryStatus;
+  notes: string;
+  linkedContentId?: string;
+  frames: StoryFrame[];
+  publishedDate?: string;
+  performance: StoryPerformance;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ContentHqTab =
+  | 'weekly'
+  | 'feed'
+  | 'stories'
+  | 'performance'
+  | 'library'
+  | 'spots'
+  | 'guidelines';
+
+export type VenueVerificationStatus =
+  | 'Not researched'
+  | 'Researching'
+  | 'Needs verification'
+  | 'Verified'
+  | 'Rejected';
+
+export type RadaaListingStatus =
+  | 'Unknown'
+  | 'Listed on Radaa'
+  | 'Not yet listed'
+  | 'Pending check';
+
+export interface VenueRecord {
+  id: string;
+  name: string;
+  neighbourhood: string;
+  category: string;
+  address: string;
+  officialUrl: string;
+  radaaListingStatus: RadaaListingStatus;
+  whyRecommended: string;
+  priceRange: string;
+  researchSource: string;
+  imageSource: string;
+  imagePermission: string;
+  verificationStatus: VenueVerificationStatus;
+  visitedByRadaa?: boolean;
+  workFriendlyChecked?: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type ContentApprovalStatus = 'Pending' | 'Approved' | 'Changes needed';
 
 export type ContentShow =
@@ -277,9 +416,30 @@ export interface ContentItem {
   id: string;
   title: string;
   platform: Platform;
+  platforms?: Platform[];
   format: string;
   category: ContentCategory;
   show?: ContentShow;
+  editorialSeries?: EditorialSeries;
+  editorialConcept?: string;
+  description?: string;
+  objective?: ContentObjective;
+  tags?: string[];
+  neighbourhood?: string;
+  venueIds?: string[];
+  researchNotes?: string;
+  verificationStatus?: VenueVerificationStatus;
+  priceInfo?: string;
+  priceSource?: string;
+  imageSource?: string;
+  imagePermission?: string;
+  stage?: ProductionStage;
+  workflowStage?: WorkflowStage;
+  socialPillar?: RecurringSeries;
+  assetsReady?: boolean;
+  scheduledTime?: string;
+  reviewedDate?: string;
+  adaptedFromId?: string;
   status: ContentStatus;
   approvalStatus?: ContentApprovalStatus;
   priority: PriorityLevel;
@@ -297,7 +457,9 @@ export interface ContentItem {
   assetRef: string;
   attachments?: AttachmentRef[];
   plannedDate: string;
+  scheduledDate?: string;
   publishedDate: string;
+  archived?: boolean;
   campaignId: string;
   notes: string;
   performance: {
@@ -307,6 +469,13 @@ export interface ContentItem {
     shares: number;
     saves: number;
     linkClicks: number;
+    views?: number;
+    likes?: number;
+    comments?: number;
+    profileVisits?: number;
+    appConversions?: number;
+    followerGrowth?: number;
+    dataSource?: 'manual' | 'connected';
   };
   createdAt: string;
   updatedAt: string;
@@ -665,5 +834,7 @@ export interface AppState {
   channelPlans?: ChannelPlan[];
   founderRoutine?: FounderRoutine;
   dashboardBanners?: DashboardBanner[];
+  venues?: VenueRecord[];
+  storySequences?: StorySequence[];
   activity: ActivityEntry[];
 }

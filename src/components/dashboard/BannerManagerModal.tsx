@@ -29,7 +29,7 @@ const DESTINATION_OPTIONS: Array<{ value: NavSection; label: string }> = [
   { value: 'campaigns', label: 'Campaigns & Sprint' },
   { value: 'tasks', label: 'Projects & Tasks' },
   { value: 'strategy', label: 'Strategy & Vision' },
-  { value: 'content', label: 'Content Studio' },
+  { value: 'content', label: 'Content HQ' },
   { value: 'planner', label: 'Content Calendar' },
   { value: 'partnerships', label: 'Partnerships CRM' },
   { value: 'analytics', label: 'Insights & Analytics' },

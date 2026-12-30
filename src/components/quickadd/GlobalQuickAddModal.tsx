@@ -60,7 +60,7 @@ interface QuickTypeMeta {
 
 const QUICK_TYPES: QuickTypeMeta[] = [
   { id: 'note', label: 'Note', section: 'notes', sectionLabel: 'Founder Workspace', icon: NotebookPen },
-  { id: 'content', label: 'Content', section: 'content', sectionLabel: 'Content Studio', icon: FileText },
+  { id: 'content', label: 'Content', section: 'content', sectionLabel: 'Content HQ', icon: FileText },
   { id: 'task', label: 'Task', section: 'tasks', sectionLabel: 'Projects & Tasks', icon: CheckSquare },
   { id: 'project', label: 'Project', section: 'tasks', sectionLabel: 'Projects & Tasks', icon: FolderKanban },
   { id: 'campaign', label: 'Campaign', section: 'campaigns', sectionLabel: 'Campaigns', icon: Megaphone },
@@ -475,7 +475,7 @@ export function GlobalQuickAddModal() {
         id: created.id,
         label: created.title,
         destinationSection: 'content',
-        destinationLabel: 'Content Studio',
+        destinationLabel: 'Content HQ',
         taskCreated: false,
         contentCreated: true,
         decisionCreated: false,
